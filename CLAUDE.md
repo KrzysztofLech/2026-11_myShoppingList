@@ -30,6 +30,9 @@
 - Formatowanie: swift-format (Apple), wcięcie tabulatorem (bez spacji), linia do 120 znaków.
 - Nazewnictwo zgodne ze Swift API Design Guidelines.
 - Jeden główny typ na plik; nazwa pliku = nazwa typu.
+  - Wyjątek: protokół serwisu i jego implementacja są w jednym pliku nazwanym jak protokół, podzielonym na sekcje
+    `// MARK: - Protokół` i `// MARK: - Implementacja` (wzór: `StartupService.swift`). Implementacja ma nazwę
+    protokołu z przyrostkiem `Imp` (np. `StartupService` → `StartupServiceImp`).
 - `private` domyślnie, szerszy dostęp tylko gdy potrzebny.
 - `let` zamiast `var`, gdy wartość się nie zmienia.
 - `guard` do wczesnego wyjścia.

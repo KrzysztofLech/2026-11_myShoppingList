@@ -27,5 +27,5 @@ struct RootView: View {
 }
 
 #Preview {
-	RootView(viewModel: RootViewModel())
+	RootView(viewModel: RootViewModel(startupService: StartupServiceImp()))
 }

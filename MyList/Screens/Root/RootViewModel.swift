@@ -12,21 +12,18 @@ final class RootViewModel {
 		case lists
 	}
 
-	/// Domyślny minimalny czas wyświetlania ekranu startowego.
-	static let defaultMinimumSplashDuration: Duration = .seconds(1)
-
 	private(set) var route: Route = .splash
 
-	private let minimumSplashDuration: Duration
+	private let startupService: any StartupService
 
-	init(minimumSplashDuration: Duration = RootViewModel.defaultMinimumSplashDuration) {
-		self.minimumSplashDuration = minimumSplashDuration
+	init(startupService: any StartupService) {
+		self.startupService = startupService
 	}
 
-	/// Przygotowuje start aplikacji i przechodzi do kolejnego ekranu.
+	/// Czeka na przygotowanie startu i przechodzi do kolejnego ekranu.
 	func start() async {
 		do {
-			try await Task.sleep(for: minimumSplashDuration)
+			try await startupService.prepare()
 		} catch {
 			// Zadanie anulowane (np. widok zniknął) – zostajemy na ekranie startowym.
 			return
