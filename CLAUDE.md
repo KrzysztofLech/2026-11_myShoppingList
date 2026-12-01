@@ -35,7 +35,9 @@
     protokołu z przyrostkiem `Imp` (np. `StartupService` → `StartupServiceImp`).
 - `private` domyślnie, szerszy dostęp tylko gdy potrzebny.
 - `let` zamiast `var`, gdy wartość się nie zmienia.
-- `guard` do wczesnego wyjścia.
+- `guard` do wczesnego wyjścia. Po bloku `guard … else { … }` zawsze pusty wiersz.
+- Cytat wewnątrz stringa w apostrofach `'tekst'`, bez escapowanych cudzysłowów `\"tekst\"`,
+  np. `"UI: tapped 'Dodaj listę'"`.
 - `// MARK: -` do dzielenia dłuższych plików.
 - Bez wymuszonego rozpakowania `!` (dozwolone tylko w testach).
 - Puste wiersze w definicji typu (wzór: `RootViewModel.swift`):
@@ -96,12 +98,7 @@
 
 ## Na koniec kroku
 
-1. Krótkie podsumowanie zmian po polsku: co dodano lub zmieniono, jakie testy, co zostało poza zakresem.
-2. Propozycja opisu commita po polsku, bez prefiksów typu `feat:`, `fix:`, `chore:`, mieszcząca się w jednym zdaniu (bez treści w kolejnych wierszach), np.:
-
-   ```
-   Ekran startowy z minimalnym czasem wyświetlania 1 s
-   ```
+- Krótkie podsumowanie zmian po polsku: co dodano lub zmieniono, jakie testy, co zostało poza zakresem.
 
 ## Dwie fazy każdego kroku
 
@@ -113,10 +110,10 @@ Każdy krok realizujemy w dwóch fazach. Specyfikacja kroku w PLAN.md mówi, kt�
 - Elementy UI (przyciski, gesty, pola) wywołują wyłącznie wpis w loggerze, np.:
 
   ```swift
-  logger.info("UI: tapped \"Dodaj listę\"")
+  AppLogger.info("UI: tapped 'Dodaj listę'")
   ```
 
-  co w konsoli daje `ℹ️ UI: tapped "Dodaj listę"`.
+  co w konsoli daje `ℹ️ UI: tapped 'Dodaj listę'`.
 - Miejsce na właściwą logikę oznacz komentarzem z numerem kroku i opisem, co ma się tam wydarzyć:
 
   ```swift

@@ -1,34 +1,30 @@
+import CloudKit
 import Testing
 
 @testable import MyList
 
 struct StartupServiceImpTests {
 
-	@Test func defaultMinimumDurationIsOneSecond() {
-		#expect(StartupServiceImp.defaultMinimumDuration == .seconds(1))
+	@Test func availableAccountIsReportedAsAvailable() async throws {
+		let service = StartupServiceImp(accountStatus: { .available })
+
+		#expect(try await service.isICloudAccountAvailable())
 	}
 
-	@Test func prepareWaitsAtLeastMinimumDuration() async throws {
-		let minimumDuration: Duration = .milliseconds(50)
-		let service = StartupServiceImp(minimumDuration: minimumDuration)
-		let clock = ContinuousClock()
+	@Test(arguments: [
+		CKAccountStatus.noAccount, .restricted, .couldNotDetermine, .temporarilyUnavailable,
+	])
+	func otherAccountStatusesAreReportedAsUnavailable(status: CKAccountStatus) async throws {
+		let service = StartupServiceImp(accountStatus: { status })
 
-		let elapsed = try await clock.measure {
-			try await service.prepare()
-		}
-
-		#expect(elapsed >= minimumDuration)
+		#expect(try await service.isICloudAccountAvailable() == false)
 	}
 
-	@Test func cancelledPrepareThrowsCancellationError() async {
-		// Długi czas, żeby anulowanie na pewno nastąpiło przed jego upływem.
-		let service = StartupServiceImp(minimumDuration: .seconds(60))
-		let task = Task { try await service.prepare() }
+	@Test func failedAccountStatusCheckThrowsStartupServiceError() async {
+		let service = StartupServiceImp(accountStatus: { throw CKError(.networkUnavailable) })
 
-		task.cancel()
-
-		await #expect(throws: CancellationError.self) {
-			try await task.value
+		await #expect(throws: StartupServiceError.self) {
+			try await service.isICloudAccountAvailable()
 		}
 	}
 

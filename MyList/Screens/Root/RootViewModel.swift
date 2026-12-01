@@ -14,21 +14,47 @@ final class RootViewModel {
 
 	private(set) var route: Route = .splash
 
+	/// Czy pokazać alert o braku konta iCloud.
+	var isICloudAlertPresented = false
+
 	private let startupService: any StartupService
 
 	init(startupService: any StartupService) {
 		self.startupService = startupService
 	}
 
-	/// Czeka na przygotowanie startu i przechodzi do kolejnego ekranu.
+	/// Sprawdza konto iCloud.
+	/// Przy dostępnym koncie przechodzi do kolejnego ekranu, w przeciwnym razie pokazuje alert.
 	func start() async {
+		let isICloudAccountAvailable: Bool
 		do {
-			try await startupService.prepare()
+			isICloudAccountAvailable = try await startupService.isICloudAccountAvailable()
 		} catch {
-			// Zadanie anulowane (np. widok zniknął) – zostajemy na ekranie startowym.
+			// Nie udało się sprawdzić konta – traktujemy je jak niedostępne, żeby nie blokować ekranu startowego.
+			AppLogger.error("iCloud account check failed: \(error)")
+			isICloudAccountAvailable = false
+		}
+
+		guard isICloudAccountAvailable else {
+			AppLogger.warning("iCloud account unavailable")
+			isICloudAlertPresented = true
 			return
 		}
+
+		AppLogger.success("iCloud account available")
 		route = .lists
+	}
+
+	/// Użytkownik akceptuje pracę bez synchronizacji iCloud.
+	func continueWithoutICloud() {
+		AppLogger.info("UI: tapped 'Continue Without Sync'")
+		route = .lists
+	}
+
+	/// Użytkownik wybiera zalogowanie do iCloud.
+	func signInToICloud() {
+		AppLogger.info("UI: tapped 'Sign In to iCloud'")
+		// TODO(step-3): otworzyć Ustawienia i po powrocie do aplikacji ponownie sprawdzić konto iCloud
 	}
 
 }

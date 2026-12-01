@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Continue Without Sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Without Sync"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontynuuj bez synchronizacji"
+          }
+        }
+      }
+    },
     "Lists" : {
       "localizations" : {
         "en" : {
@@ -29,6 +45,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moja lista zakupowa"
+          }
+        }
+      }
+    },
+    "Sign In to iCloud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In to iCloud"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaloguj się do iCloud"
+          }
+        }
+      }
+    },
+    "You're not signed in to iCloud. Your lists won't sync between your devices and you won't be able to share them. Data will be stored only on this device. To sign in, go to Settings → [your name] → iCloud." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're not signed in to iCloud. Your lists won't sync between your devices and you won't be able to share them. Data will be stored only on this device. To sign in, go to Settings → [your name] → iCloud."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie jesteś zalogowany do iCloud. Listy nie będą synchronizowane między Twoimi urządzeniami i nie będzie można ich udostępniać. Dane zostaną zapisane tylko na tym urządzeniu. Aby się zalogować, przejdź do Ustawienia → [imię i nazwisko] → iCloud."
+          }
+        }
+      }
+    },
+    "iCloud Unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Unavailable"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud niedostępny"
           }
         }
       }

@@ -5,37 +5,69 @@ import Testing
 @MainActor
 struct RootViewModelTests {
 
-	/// Zaślepka serwisu startu z kontrolowanym wynikiem `prepare()`.
+	/// Zaślepka serwisu startu z kontrolowanym statusem konta iCloud lub błędem jego sprawdzenia.
 	private struct StartupServiceStub: StartupService {
 
-		let error: (any Error)?
+		var error: (any Error)?
+		var iCloudAccountAvailable = true
 
-		func prepare() async throws {
+		func isICloudAccountAvailable() async throws -> Bool {
 			if let error {
 				throw error
 			}
+			return iCloudAccountAvailable
 		}
 
 	}
 
 	@Test func initialRouteIsSplash() {
-		let viewModel = RootViewModel(startupService: StartupServiceStub(error: nil))
+		let viewModel = RootViewModel(startupService: StartupServiceStub())
 
 		#expect(viewModel.route == .splash)
+		#expect(viewModel.isICloudAlertPresented == false)
 	}
 
-	@Test func startSwitchesToListsWhenStartupIsPrepared() async {
-		let viewModel = RootViewModel(startupService: StartupServiceStub(error: nil))
+	@Test func startSwitchesToListsWhenICloudAccountIsAvailable() async {
+		let viewModel = RootViewModel(startupService: StartupServiceStub())
 
 		await viewModel.start()
 
 		#expect(viewModel.route == .lists)
+		#expect(viewModel.isICloudAlertPresented == false)
 	}
 
-	@Test func failedStartupKeepsSplash() async {
+	@Test func startShowsAlertWhenICloudAccountIsUnavailable() async {
+		let viewModel = RootViewModel(startupService: StartupServiceStub(iCloudAccountAvailable: false))
+
+		await viewModel.start()
+
+		#expect(viewModel.route == .splash)
+		#expect(viewModel.isICloudAlertPresented)
+	}
+
+	@Test func failedICloudAccountCheckShowsAlert() async {
 		let viewModel = RootViewModel(startupService: StartupServiceStub(error: CancellationError()))
 
 		await viewModel.start()
+
+		#expect(viewModel.route == .splash)
+		#expect(viewModel.isICloudAlertPresented)
+	}
+
+	@Test func continueWithoutICloudSwitchesToLists() async {
+		let viewModel = RootViewModel(startupService: StartupServiceStub(iCloudAccountAvailable: false))
+		await viewModel.start()
+
+		viewModel.continueWithoutICloud()
+
+		#expect(viewModel.route == .lists)
+	}
+
+	@Test func signInToICloudKeepsSplash() async {
+		let viewModel = RootViewModel(startupService: StartupServiceStub(iCloudAccountAvailable: false))
+		await viewModel.start()
+
+		viewModel.signInToICloud()
 
 		#expect(viewModel.route == .splash)
 	}

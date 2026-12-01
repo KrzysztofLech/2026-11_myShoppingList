@@ -1,3 +1,4 @@
+import CloudKit
 import SwiftUI
 
 /// Widok główny okna: pokazuje ekran wskazany przez `RootViewModel`.
@@ -22,10 +23,30 @@ struct RootView: View {
 		.task {
 			await viewModel.start()
 		}
+		.alert("iCloud Unavailable", isPresented: $viewModel.isICloudAlertPresented) {
+			Button("Continue Without Sync") {
+				viewModel.continueWithoutICloud()
+			}
+			Button("Sign In to iCloud") {
+				viewModel.signInToICloud()
+			}
+		} message: {
+			Text(
+				"""
+				You're not signed in to iCloud. Your lists won't sync between your devices and \
+				you won't be able to share them. Data will be stored only on this device. \
+				To sign in, go to Settings → [your name] → iCloud.
+				"""
+			)
+		}
 	}
 
 }
 
-#Preview {
-	RootView(viewModel: RootViewModel(startupService: StartupServiceImp()))
+#Preview("iCloud available") {
+	RootView(viewModel: RootViewModel(startupService: StartupServiceImp(accountStatus: { .available })))
+}
+
+#Preview("iCloud unavailable") {
+	RootView(viewModel: RootViewModel(startupService: StartupServiceImp(accountStatus: { .noAccount })))
 }
