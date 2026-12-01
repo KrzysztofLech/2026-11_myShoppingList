@@ -21,13 +21,13 @@
 ## Architektura
 
 - MVVM z `@Observable`. ViewModele oznaczone `@MainActor`.
-- Foldery według funkcji: `Start/`, `Lists/`, `ListDetail/`. Elementy wspólne w `Core/`, komponenty widoków wielokrotnego użytku w `Core/UIComponents/`.
+- Ekrany w folderze `Screens/`, każdy ekran (widok i ViewModel) w osobnym podfolderze według funkcji: `Root/`, `Start/`, `Lists/`, `ListDetail/`. Elementy wspólne w `Core/`, komponenty widoków wielokrotnego użytku w `Core/UIComponents/`.
 - Serwisy (dane, konto iCloud, synchronizacja) za protokołami, wstrzykiwane przez `init`.
 - Wszystkie serwisy tworzone w jednym miejscu przy starcie aplikacji. Dzięki temu można podmieniać implementacje: pamięć → Core Data → iCloud.
 
 ## Styl kodu
 
-- Formatowanie: swift-format (Apple), wcięcie 4 spacje, linia do 120 znaków.
+- Formatowanie: swift-format (Apple), wcięcie tabulatorem (bez spacji), linia do 120 znaków.
 - Nazewnictwo zgodne ze Swift API Design Guidelines.
 - Jeden główny typ na plik; nazwa pliku = nazwa typu.
 - `private` domyślnie, szerszy dostęp tylko gdy potrzebny.
@@ -35,6 +35,22 @@
 - `guard` do wczesnego wyjścia.
 - `// MARK: -` do dzielenia dłuższych plików.
 - Bez wymuszonego rozpakowania `!` (dozwolone tylko w testach).
+- Puste wiersze w definicji typu (wzór: `RootViewModel.swift`):
+  - między komentarzem opisującym rolę pliku a atrybutami/deklaracją typu,
+  - po wierszu z deklaracją typu (`final class RootViewModel {`),
+  - przed zamykającą klamrą typu.
+
+  ```swift
+  /// Decyduje, który ekran pokazać po uruchomieniu aplikacji.
+
+  @MainActor
+  @Observable
+  final class RootViewModel {
+
+  	private(set) var route: Route = .splash
+
+  }
+  ```
 
 ## Język
 
@@ -78,7 +94,7 @@
 ## Na koniec kroku
 
 1. Krótkie podsumowanie zmian po polsku: co dodano lub zmieniono, jakie testy, co zostało poza zakresem.
-2. Propozycja opisu commita w formacie Conventional Commits: prefiks po angielsku, opis po polsku, np.:
+2. Propozycja opisu commita w formacie Conventional Commits: prefiks po angielsku, opis po polsku, mieszczący się w jednym zdaniu (bez treści w kolejnych wierszach), np.:
 
    ```
    feat: ekran startowy z minimalnym czasem wyświetlania 1 s
