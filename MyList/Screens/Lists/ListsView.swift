@@ -9,7 +9,7 @@ struct ListsView: View {
 			Color.yellow
 				.ignoresSafeArea()
 
-			Text("Lists")
+			Text(.listsTitle)
 				.font(.largeTitle)
 				.foregroundStyle(.black)
 		}

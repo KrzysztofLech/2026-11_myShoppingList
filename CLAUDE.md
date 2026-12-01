@@ -62,6 +62,10 @@
 - Nazwy w kodzie (typy, funkcje, zmienne) po angielsku.
 - Komentarze po polsku.
 - Wszystkie teksty widoczne w UI przez String Catalog (`Localizable.xcstrings`), po polsku i angielsku. Bez tekstów wpisanych na sztywno z pominięciem katalogu. Językiem głównym jest język angielski.
+- Teksty UI dodawane ręcznie w `Localizable.xcstrings` (`"extractionState" : "manual"`) z opisowym kluczem
+  `ekran.element`, np. `iCloudAlert.title`. W kodzie tylko stałe generowane przez Xcode
+  (`STRING_CATALOG_GENERATE_SYMBOLS`), np. `Text(.iCloudAlertTitle)`, `Button(.iCloudAlertSignIn) { … }`.
+  Bez literałów ani kluczy w postaci stringów w widokach.
 
 ## Widoki i komponenty
 

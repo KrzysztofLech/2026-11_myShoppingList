@@ -9,7 +9,7 @@ struct SplashView: View {
 			Color.purple
 				.ignoresSafeArea()
 
-			Text("My Shopping List")
+			Text(.splashTitle)
 				.font(.largeTitle)
 				.bold()
 				.foregroundStyle(.black)

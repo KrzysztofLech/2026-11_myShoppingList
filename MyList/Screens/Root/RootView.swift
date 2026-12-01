@@ -32,22 +32,16 @@ struct RootView: View {
 
 			await viewModel.appDidBecomeActive()
 		}
-		.alert("iCloud Unavailable", isPresented: $viewModel.isICloudAlertPresented) {
-			Button("Continue Without Sync") {
+		.alert(.iCloudAlertTitle, isPresented: $viewModel.isICloudAlertPresented) {
+			Button(.iCloudAlertContinueWithoutSync) {
 				viewModel.continueWithoutICloud()
 			}
-			Button("Sign In to iCloud") {
+			Button(.iCloudAlertSignIn) {
 				viewModel.signInToICloud()
 				openSettings()
 			}
 		} message: {
-			Text(
-				"""
-				You're not signed in to iCloud. Your lists won't sync between your devices and \
-				you won't be able to share them. Data will be stored only on this device. \
-				To sign in, go to Settings → [your name] → iCloud.
-				"""
-			)
+			Text(.iCloudAlertMessage)
 		}
 	}
 

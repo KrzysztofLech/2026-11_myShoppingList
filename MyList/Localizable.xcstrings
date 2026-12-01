@@ -1,7 +1,8 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Continue Without Sync" : {
+    "iCloudAlert.continueWithoutSync" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -17,55 +18,8 @@
         }
       }
     },
-    "Lists" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lists"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Listy"
-          }
-        }
-      }
-    },
-    "My Shopping List" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "My Shopping List"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moja lista zakupowa"
-          }
-        }
-      }
-    },
-    "Sign In to iCloud" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign In to iCloud"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zaloguj się do iCloud"
-          }
-        }
-      }
-    },
-    "You're not signed in to iCloud. Your lists won't sync between your devices and you won't be able to share them. Data will be stored only on this device. To sign in, go to Settings → [your name] → iCloud." : {
+    "iCloudAlert.message" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -81,7 +35,25 @@
         }
       }
     },
-    "iCloud Unavailable" : {
+    "iCloudAlert.signIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In to iCloud"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaloguj się do iCloud"
+          }
+        }
+      }
+    },
+    "iCloudAlert.title" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -93,6 +65,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud niedostępny"
+          }
+        }
+      }
+    },
+    "lists.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lists"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listy"
+          }
+        }
+      }
+    },
+    "splash.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Shopping List"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moja lista zakupowa"
           }
         }
       }
