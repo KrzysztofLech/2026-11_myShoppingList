@@ -6,7 +6,7 @@ struct SplashView: View {
 
 	var body: some View {
 		ZStack {
-			Color.white
+			Color.purple
 				.ignoresSafeArea()
 
 			Text("My Shopping List")

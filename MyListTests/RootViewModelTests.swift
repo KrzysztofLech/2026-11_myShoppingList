@@ -20,15 +20,23 @@ struct RootViewModelTests {
 
 	}
 
+	/// Tworzy ViewModel bez minimalnego czasu ekranu startowego, żeby testy nie czekały.
+	private func makeViewModel(
+		_ startupService: StartupServiceStub = StartupServiceStub(),
+		minimumSplashDuration: Duration = .zero
+	) -> RootViewModel {
+		RootViewModel(startupService: startupService, minimumSplashDuration: minimumSplashDuration)
+	}
+
 	@Test func initialRouteIsSplash() {
-		let viewModel = RootViewModel(startupService: StartupServiceStub())
+		let viewModel = makeViewModel()
 
 		#expect(viewModel.route == .splash)
 		#expect(viewModel.isICloudAlertPresented == false)
 	}
 
 	@Test func startSwitchesToListsWhenICloudAccountIsAvailable() async {
-		let viewModel = RootViewModel(startupService: StartupServiceStub())
+		let viewModel = makeViewModel()
 
 		await viewModel.start()
 
@@ -37,7 +45,7 @@ struct RootViewModelTests {
 	}
 
 	@Test func startShowsAlertWhenICloudAccountIsUnavailable() async {
-		let viewModel = RootViewModel(startupService: StartupServiceStub(iCloudAccountAvailable: false))
+		let viewModel = makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
 
 		await viewModel.start()
 
@@ -46,7 +54,7 @@ struct RootViewModelTests {
 	}
 
 	@Test func failedICloudAccountCheckShowsAlert() async {
-		let viewModel = RootViewModel(startupService: StartupServiceStub(error: CancellationError()))
+		let viewModel = makeViewModel(StartupServiceStub(error: CancellationError()))
 
 		await viewModel.start()
 
@@ -54,8 +62,21 @@ struct RootViewModelTests {
 		#expect(viewModel.isICloudAlertPresented)
 	}
 
+	@Test func startKeepsSplashForAtLeastMinimumDuration() async {
+		let minimumSplashDuration: Duration = .milliseconds(50)
+		let viewModel = makeViewModel(minimumSplashDuration: minimumSplashDuration)
+		let clock = ContinuousClock()
+
+		let elapsed = await clock.measure {
+			await viewModel.start()
+		}
+
+		#expect(elapsed >= minimumSplashDuration)
+		#expect(viewModel.route == .lists)
+	}
+
 	@Test func continueWithoutICloudSwitchesToLists() async {
-		let viewModel = RootViewModel(startupService: StartupServiceStub(iCloudAccountAvailable: false))
+		let viewModel = makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
 		await viewModel.start()
 
 		viewModel.continueWithoutICloud()
@@ -64,7 +85,7 @@ struct RootViewModelTests {
 	}
 
 	@Test func signInToICloudKeepsSplash() async {
-		let viewModel = RootViewModel(startupService: StartupServiceStub(iCloudAccountAvailable: false))
+		let viewModel = makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
 		await viewModel.start()
 
 		viewModel.signInToICloud()

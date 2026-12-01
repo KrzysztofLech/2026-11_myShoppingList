@@ -18,22 +18,21 @@ final class RootViewModel {
 	var isICloudAlertPresented = false
 
 	private let startupService: any StartupService
+	private let minimumSplashDuration: Duration
 
-	init(startupService: any StartupService) {
+	init(startupService: any StartupService, minimumSplashDuration: Duration = .seconds(1)) {
 		self.startupService = startupService
+		self.minimumSplashDuration = minimumSplashDuration
 	}
 
-	/// Sprawdza konto iCloud.
+	/// Sprawdza konto iCloud, pokazując ekran startowy co najmniej `minimumSplashDuration`.
 	/// Przy dostępnym koncie przechodzi do kolejnego ekranu, w przeciwnym razie pokazuje alert.
 	func start() async {
-		let isICloudAccountAvailable: Bool
-		do {
-			isICloudAccountAvailable = try await startupService.isICloudAccountAvailable()
-		} catch {
-			// Nie udało się sprawdzić konta – traktujemy je jak niedostępne, żeby nie blokować ekranu startowego.
-			AppLogger.error("iCloud account check failed: \(error)")
-			isICloudAccountAvailable = false
-		}
+		let clock = ContinuousClock()
+		let deadline = clock.now + minimumSplashDuration
+		let isICloudAccountAvailable = await checkICloudAccount()
+
+		try? await Task.sleep(until: deadline, clock: clock)
 
 		guard isICloudAccountAvailable else {
 			AppLogger.warning("iCloud account unavailable")
@@ -55,6 +54,18 @@ final class RootViewModel {
 	func signInToICloud() {
 		AppLogger.info("UI: tapped 'Sign In to iCloud'")
 		// TODO(step-3): otworzyć Ustawienia i po powrocie do aplikacji ponownie sprawdzić konto iCloud
+	}
+
+	// MARK: - Prywatne
+
+	/// Zwraca status konta iCloud; błąd sprawdzenia traktuje jak brak konta, żeby nie blokować ekranu startowego.
+	private func checkICloudAccount() async -> Bool {
+		do {
+			return try await startupService.isICloudAccountAvailable()
+		} catch {
+			AppLogger.error("iCloud account check failed: \(error)")
+			return false
+		}
 	}
 
 }
