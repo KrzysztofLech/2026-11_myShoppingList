@@ -94,10 +94,10 @@
 ## Na koniec kroku
 
 1. Krótkie podsumowanie zmian po polsku: co dodano lub zmieniono, jakie testy, co zostało poza zakresem.
-2. Propozycja opisu commita w formacie Conventional Commits: prefiks po angielsku, opis po polsku, mieszczący się w jednym zdaniu (bez treści w kolejnych wierszach), np.:
+2. Propozycja opisu commita po polsku, bez prefiksów typu `feat:`, `fix:`, `chore:`, mieszcząca się w jednym zdaniu (bez treści w kolejnych wierszach), np.:
 
    ```
-   feat: ekran startowy z minimalnym czasem wyświetlania 1 s
+   Ekran startowy z minimalnym czasem wyświetlania 1 s
    ```
 
 ## Dwie fazy każdego kroku
