@@ -20,6 +20,9 @@ final class RootViewModel {
 	private let startupService: any StartupService
 	private let minimumSplashDuration: Duration
 
+	/// Czy użytkownik przeszedł do Ustawień, żeby zalogować się do iCloud.
+	private var isWaitingForICloudSignIn = false
+
 	init(startupService: any StartupService, minimumSplashDuration: Duration = .seconds(1)) {
 		self.startupService = startupService
 		self.minimumSplashDuration = minimumSplashDuration
@@ -34,6 +37,35 @@ final class RootViewModel {
 
 		try? await Task.sleep(until: deadline, clock: clock)
 
+		showNextScreen(isICloudAccountAvailable: isICloudAccountAvailable)
+	}
+
+	/// Użytkownik akceptuje pracę bez synchronizacji iCloud.
+	func continueWithoutICloud() {
+		AppLogger.info("UI: tapped 'Continue Without Sync'")
+		route = .lists
+	}
+
+	/// Użytkownik wybiera zalogowanie do iCloud; widok otwiera Ustawienia.
+	func signInToICloud() {
+		AppLogger.info("Opening Settings to sign in to iCloud")
+		isWaitingForICloudSignIn = true
+	}
+
+	/// Po powrocie z Ustawień ponownie sprawdza konto iCloud; w innych przypadkach nic nie robi.
+	func appDidBecomeActive() async {
+		guard isWaitingForICloudSignIn else {
+			return
+		}
+
+		isWaitingForICloudSignIn = false
+		showNextScreen(isICloudAccountAvailable: await checkICloudAccount())
+	}
+
+	// MARK: - Prywatne
+
+	/// Przy dostępnym koncie przechodzi do ekranu list, w przeciwnym razie pokazuje alert.
+	private func showNextScreen(isICloudAccountAvailable: Bool) {
 		guard isICloudAccountAvailable else {
 			AppLogger.warning("iCloud account unavailable")
 			isICloudAlertPresented = true
@@ -43,20 +75,6 @@ final class RootViewModel {
 		AppLogger.success("iCloud account available")
 		route = .lists
 	}
-
-	/// Użytkownik akceptuje pracę bez synchronizacji iCloud.
-	func continueWithoutICloud() {
-		AppLogger.info("UI: tapped 'Continue Without Sync'")
-		route = .lists
-	}
-
-	/// Użytkownik wybiera zalogowanie do iCloud.
-	func signInToICloud() {
-		AppLogger.info("UI: tapped 'Sign In to iCloud'")
-		// TODO(step-3): otworzyć Ustawienia i po powrocie do aplikacji ponownie sprawdzić konto iCloud
-	}
-
-	// MARK: - Prywatne
 
 	/// Zwraca status konta iCloud; błąd sprawdzenia traktuje jak brak konta, żeby nie blokować ekranu startowego.
 	private func checkICloudAccount() async -> Bool {

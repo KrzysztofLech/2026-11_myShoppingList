@@ -20,9 +20,28 @@ struct RootViewModelTests {
 
 	}
 
+	/// Zaślepka serwisu startu, której status konta iCloud można zmienić w trakcie testu.
+	private actor ChangingStartupServiceStub: StartupService {
+
+		private var iCloudAccountAvailable: Bool
+
+		init(iCloudAccountAvailable: Bool) {
+			self.iCloudAccountAvailable = iCloudAccountAvailable
+		}
+
+		func setICloudAccountAvailable(_ isAvailable: Bool) {
+			iCloudAccountAvailable = isAvailable
+		}
+
+		func isICloudAccountAvailable() async throws -> Bool {
+			iCloudAccountAvailable
+		}
+
+	}
+
 	/// Tworzy ViewModel bez minimalnego czasu ekranu startowego, żeby testy nie czekały.
 	private func makeViewModel(
-		_ startupService: StartupServiceStub = StartupServiceStub(),
+		_ startupService: any StartupService = StartupServiceStub(),
 		minimumSplashDuration: Duration = .zero
 	) -> RootViewModel {
 		RootViewModel(startupService: startupService, minimumSplashDuration: minimumSplashDuration)
@@ -89,6 +108,43 @@ struct RootViewModelTests {
 		await viewModel.start()
 
 		viewModel.signInToICloud()
+
+		#expect(viewModel.route == .splash)
+	}
+
+	@Test func returningFromSettingsSignedInSwitchesToLists() async {
+		let startupService = ChangingStartupServiceStub(iCloudAccountAvailable: false)
+		let viewModel = makeViewModel(startupService)
+		await viewModel.start()
+		viewModel.signInToICloud()
+		viewModel.isICloudAlertPresented = false
+
+		await startupService.setICloudAccountAvailable(true)
+		await viewModel.appDidBecomeActive()
+
+		#expect(viewModel.route == .lists)
+		#expect(viewModel.isICloudAlertPresented == false)
+	}
+
+	@Test func returningFromSettingsStillSignedOutShowsAlertAgain() async {
+		let viewModel = makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
+		await viewModel.start()
+		viewModel.signInToICloud()
+		viewModel.isICloudAlertPresented = false
+
+		await viewModel.appDidBecomeActive()
+
+		#expect(viewModel.route == .splash)
+		#expect(viewModel.isICloudAlertPresented)
+	}
+
+	@Test func becomingActiveWithoutSignInDoesNotRecheckAccount() async {
+		let startupService = ChangingStartupServiceStub(iCloudAccountAvailable: false)
+		let viewModel = makeViewModel(startupService)
+		await viewModel.start()
+
+		await startupService.setICloudAccountAvailable(true)
+		await viewModel.appDidBecomeActive()
 
 		#expect(viewModel.route == .splash)
 	}

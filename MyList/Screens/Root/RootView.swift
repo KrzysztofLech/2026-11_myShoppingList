@@ -6,6 +6,8 @@ import SwiftUI
 struct RootView: View {
 
 	@State private var viewModel: RootViewModel
+	@Environment(\.scenePhase) private var scenePhase
+	@Environment(\.openURL) private var openURL
 
 	init(viewModel: RootViewModel) {
 		_viewModel = State(initialValue: viewModel)
@@ -23,12 +25,20 @@ struct RootView: View {
 		.task {
 			await viewModel.start()
 		}
+		.task(id: scenePhase) {
+			guard scenePhase == .active else {
+				return
+			}
+
+			await viewModel.appDidBecomeActive()
+		}
 		.alert("iCloud Unavailable", isPresented: $viewModel.isICloudAlertPresented) {
 			Button("Continue Without Sync") {
 				viewModel.continueWithoutICloud()
 			}
 			Button("Sign In to iCloud") {
 				viewModel.signInToICloud()
+				openSettings()
 			}
 		} message: {
 			Text(
@@ -39,6 +49,15 @@ struct RootView: View {
 				"""
 			)
 		}
+	}
+
+	/// Otwiera aplikację Ustawienia; iOS nie udostępnia publicznego linku bezpośrednio do ustawień iCloud.
+	private func openSettings() {
+		guard let url = URL(string: UIApplication.openSettingsURLString) else {
+			return
+		}
+
+		openURL(url)
 	}
 
 }
