@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 /// Stan ekranu list: listy główne, popup dodawania nowej listy i potwierdzenie usunięcia listy.
@@ -48,9 +49,7 @@ final class ListsViewModel {
 	/// Użytkownik potwierdził usunięcie. Wiersz znika od razu, a przy błędzie serwisu
 	/// listy są pobierane ponownie, żeby ekran odpowiadał danym.
 	func confirmDeleteList() async {
-		guard let list = listPendingDeletion else {
-			return
-		}
+		guard let list = listPendingDeletion else { return }
 
 		listPendingDeletion = nil
 		lists.removeAll { $0.id == list.id }
@@ -72,15 +71,23 @@ final class ListsViewModel {
 
 	/// Użytkownik dotknął „+”: pokazuje pusty popup nowej listy.
 	func addListTapped() {
-		AppLogger.info("UI: tapped 'Add List'")
 		newListName = ""
 		isNewListAlertPresented = true
 	}
 
-	/// Użytkownik zatwierdził popup nowej listy.
-	func createList() {
-		AppLogger.info("UI: tapped 'Add' in new list alert")
-		// TODO(step-2): utworzyć listę w serwisie danych i dopisać ją na koniec 'lists'
+	/// Użytkownik zatwierdził popup nowej listy. Nazwa bez spacji na brzegach;
+	/// pusta nazwa jest pomijana. Przy błędzie serwisu listy nie zmieniają się.
+	func createList() async {
+		let name = newListName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+		guard !name.isEmpty else { return }
+
+		do {
+			let list = try await listsDataService.createList(name: name)
+			lists.append(list)
+		} catch {
+			AppLogger.error("Creating list failed: \(error)")
+		}
 	}
 
 	/// Użytkownik anulował popup nowej listy.

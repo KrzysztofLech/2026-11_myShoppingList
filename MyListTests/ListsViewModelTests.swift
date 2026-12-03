@@ -19,6 +19,13 @@ struct ListsViewModelTests {
 			return lists
 		}
 
+		func createList(name: String) async throws -> ShoppingList {
+			if let error {
+				throw error
+			}
+			return ShoppingList(name: name, createdAt: Date())
+		}
+
 		func deleteList(id: UUID) async throws {
 			if let error {
 				throw error
@@ -51,6 +58,10 @@ struct ListsViewModelTests {
 				throw error
 			}
 			return lists
+		}
+
+		func createList(name: String) async throws -> ShoppingList {
+			ShoppingList(name: name, createdAt: Date())
 		}
 
 		func deleteList(id: UUID) async throws {
@@ -103,6 +114,40 @@ struct ListsViewModelTests {
 
 		#expect(viewModel.isNewListAlertPresented)
 		#expect(viewModel.newListName.isEmpty)
+	}
+
+	@Test func createListAppendsTrimmedListToViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		viewModel.newListName = "  Warzywniak "
+		await viewModel.createList()
+
+		#expect(viewModel.lists.count == ShoppingList.samples.count + 1)
+		#expect(viewModel.lists.last?.name == "Warzywniak")
+		#expect(try await service.mainLists() == viewModel.lists)
+	}
+
+	@Test func createListWithBlankNameDoesNothing() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		viewModel.newListName = "   "
+		await viewModel.createList()
+
+		#expect(viewModel.lists == ShoppingList.samples)
+		#expect(try await service.mainLists() == ShoppingList.samples)
+	}
+
+	@Test func failedCreatingKeepsLists() async {
+		let viewModel = ListsViewModel(listsDataService: ListsDataServiceStub(error: CancellationError()))
+
+		viewModel.newListName = "Warzywniak"
+		await viewModel.createList()
+
+		#expect(viewModel.lists.isEmpty)
 	}
 
 	@Test func deleteListTappedAsksForConfirmation() async {

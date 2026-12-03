@@ -94,7 +94,9 @@ struct ListsView: View {
 			viewModel.cancelNewList()
 		}
 		Button(.newListAlertAdd) {
-			viewModel.createList()
+			Task {
+				await viewModel.createList()
+			}
 		}
 	}
 

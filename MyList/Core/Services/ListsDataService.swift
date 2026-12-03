@@ -7,6 +7,9 @@ import Foundation
 nonisolated protocol ListsDataService: Sendable {
 	func mainLists() async throws -> [ShoppingList]
 
+	/// Tworzy nową listę główną o podanej nazwie i dopisuje ją na koniec list głównych.
+	func createList(name: String) async throws -> ShoppingList
+
 	/// Usuwa listę główną razem z jej pod-listami i pozycjami.
 	func deleteList(id: UUID) async throws
 }
@@ -24,6 +27,12 @@ actor ListsDataServiceImp: ListsDataService {
 
 	func mainLists() async throws -> [ShoppingList] {
 		lists
+	}
+
+	func createList(name: String) async throws -> ShoppingList {
+		let list = ShoppingList(name: name, createdAt: Date())
+		lists.append(list)
+		return list
 	}
 
 	func deleteList(id: UUID) async throws {

@@ -13,6 +13,16 @@ struct ListsDataServiceImpTests {
 		#expect(lists == ShoppingList.samples)
 	}
 
+	@Test func createListAppendsListAtEnd() async throws {
+		let service = ListsDataServiceImp()
+
+		let created = try await service.createList(name: "Warzywniak")
+
+		let lists = try await service.mainLists()
+		#expect(created.name == "Warzywniak")
+		#expect(lists == ShoppingList.samples + [created])
+	}
+
 	@Test func deleteListRemovesOnlyThatList() async throws {
 		let service = ListsDataServiceImp()
 
@@ -29,9 +39,7 @@ struct ListsDataServiceImpTests {
 		await #expect {
 			try await service.deleteList(id: missingID)
 		} throws: { error in
-			guard case ListsDataServiceError.listNotFound(let id) = error else {
-				return false
-			}
+			guard case ListsDataServiceError.listNotFound(let id) = error else { return false }
 
 			return id == missingID
 		}

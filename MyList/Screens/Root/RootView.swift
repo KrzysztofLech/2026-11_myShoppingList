@@ -27,9 +27,7 @@ struct RootView: View {
 			await viewModel.start()
 		}
 		.task(id: scenePhase) {
-			guard scenePhase == .active else {
-				return
-			}
+			guard scenePhase == .active else { return }
 
 			await viewModel.appDidBecomeActive()
 		}
@@ -48,9 +46,7 @@ struct RootView: View {
 
 	/// Otwiera aplikację Ustawienia; iOS nie udostępnia publicznego linku bezpośrednio do ustawień iCloud.
 	private func openSettings() {
-		guard let url = URL(string: UIApplication.openSettingsURLString) else {
-			return
-		}
+		guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
 
 		openURL(url)
 	}

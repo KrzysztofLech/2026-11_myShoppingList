@@ -60,9 +60,7 @@ final class RootViewModel {
 
 	/// Po powrocie z Ustawień ponownie sprawdza konto iCloud; w innych przypadkach nic nie robi.
 	func appDidBecomeActive() async {
-		guard isWaitingForICloudSignIn else {
-			return
-		}
+		guard isWaitingForICloudSignIn else { return }
 
 		isWaitingForICloudSignIn = false
 		showNextScreen(isICloudAccountAvailable: await checkICloudAccount())

@@ -36,6 +36,8 @@
 - `private` domyślnie, szerszy dostęp tylko gdy potrzebny.
 - `let` zamiast `var`, gdy wartość się nie zmienia.
 - `guard` do wczesnego wyjścia. Po bloku `guard … else { … }` zawsze pusty wiersz.
+  - Gdy `else` zawiera tylko `return` (lub `return` z prostą wartością), cały `guard` w jednym wierszu,
+    np. `guard !name.isEmpty else { return }`. Gdy `else` ma więcej instrukcji, zapis wielowierszowy.
 - Cytat wewnątrz stringa w apostrofach `'tekst'`, bez escapowanych cudzysłowów `\"tekst\"`,
   np. `"UI: tapped 'Dodaj listę'"`.
 - `// MARK: -` do dzielenia dłuższych plików.
