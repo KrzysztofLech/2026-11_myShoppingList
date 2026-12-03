@@ -18,13 +18,19 @@ final class RootViewModel {
 	var isICloudAlertPresented = false
 
 	private let startupService: any StartupService
+	private let listsDataService: any ListsDataService
 	private let minimumSplashDuration: Duration
 
 	/// Czy użytkownik przeszedł do Ustawień, żeby zalogować się do iCloud.
 	private var isWaitingForICloudSignIn = false
 
-	init(startupService: any StartupService, minimumSplashDuration: Duration = .seconds(1)) {
+	init(
+		startupService: any StartupService,
+		listsDataService: any ListsDataService,
+		minimumSplashDuration: Duration = .seconds(1)
+	) {
 		self.startupService = startupService
+		self.listsDataService = listsDataService
 		self.minimumSplashDuration = minimumSplashDuration
 	}
 
@@ -60,6 +66,11 @@ final class RootViewModel {
 
 		isWaitingForICloudSignIn = false
 		showNextScreen(isICloudAccountAvailable: await checkICloudAccount())
+	}
+
+	/// Tworzy ViewModel ekranu list z serwisem danych list.
+	func makeListsViewModel() -> ListsViewModel {
+		ListsViewModel(listsDataService: listsDataService)
 	}
 
 	// MARK: - Prywatne

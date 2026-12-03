@@ -42,9 +42,14 @@ struct RootViewModelTests {
 	/// Tworzy ViewModel bez minimalnego czasu ekranu startowego, żeby testy nie czekały.
 	private func makeViewModel(
 		_ startupService: any StartupService = StartupServiceStub(),
+		listsDataService: any ListsDataService = ListsDataServiceImp(),
 		minimumSplashDuration: Duration = .zero
 	) -> RootViewModel {
-		RootViewModel(startupService: startupService, minimumSplashDuration: minimumSplashDuration)
+		RootViewModel(
+			startupService: startupService,
+			listsDataService: listsDataService,
+			minimumSplashDuration: minimumSplashDuration
+		)
 	}
 
 	@Test func initialRouteIsSplash() {
@@ -147,6 +152,16 @@ struct RootViewModelTests {
 		await viewModel.appDidBecomeActive()
 
 		#expect(viewModel.route == .splash)
+	}
+
+	@Test func listsViewModelLoadsListsFromInjectedService() async {
+		let lists = Array(ShoppingList.samples.prefix(1))
+		let viewModel = makeViewModel(listsDataService: ListsDataServiceImp(lists: lists))
+		let listsViewModel = viewModel.makeListsViewModel()
+
+		await listsViewModel.loadLists()
+
+		#expect(listsViewModel.lists == lists)
 	}
 
 }

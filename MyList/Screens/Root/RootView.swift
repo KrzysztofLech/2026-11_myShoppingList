@@ -6,11 +6,12 @@ import SwiftUI
 struct RootView: View {
 
 	@State private var viewModel: RootViewModel
+
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.openURL) private var openURL
 
 	init(viewModel: RootViewModel) {
-		_viewModel = State(initialValue: viewModel)
+		self.viewModel = viewModel
 	}
 
 	var body: some View {
@@ -19,7 +20,7 @@ struct RootView: View {
 			case .splash:
 				SplashView()
 			case .lists:
-				ListsView()
+				ListsView(viewModel: viewModel.makeListsViewModel())
 			}
 		}
 		.task {
@@ -57,9 +58,19 @@ struct RootView: View {
 }
 
 #Preview("iCloud available") {
-	RootView(viewModel: RootViewModel(startupService: StartupServiceImp(accountStatus: { .available })))
+	RootView(
+		viewModel: RootViewModel(
+			startupService: StartupServiceImp(accountStatus: { .available }),
+			listsDataService: ListsDataServiceImp()
+		)
+	)
 }
 
 #Preview("iCloud unavailable") {
-	RootView(viewModel: RootViewModel(startupService: StartupServiceImp(accountStatus: { .noAccount })))
+	RootView(
+		viewModel: RootViewModel(
+			startupService: StartupServiceImp(accountStatus: { .noAccount }),
+			listsDataService: ListsDataServiceImp()
+		)
+	)
 }

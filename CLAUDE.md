@@ -74,6 +74,14 @@
   - jest użyty w 2 lub więcej miejscach, albo
   - fragment ma więcej niż kilkanaście linii i utrudnia czytanie (nawet przy jednym użyciu).
 - Komponenty dostają dane przez parametry, bez własnego ViewModelu.
+- Elementy składowe ekranu używane tylko w nim (wiersz listy, przycisk, zawartość alertu itp.) wydzielaj
+  w tym samym pliku do prywatnych właściwości lub metod, każdy w osobnej sekcji `// MARK: -`
+  (wzór: `ListsView.swift`).
+  - `body` zawiera tylko układ ekranu i odwołania do tych elementów.
+  - Właściwość (`private var addListButton: some View`), gdy element nie potrzebuje parametrów;
+    metoda (`private func listRow(_ list: ShoppingList) -> some View`), gdy potrzebuje.
+  - `@ViewBuilder`, gdy element zwraca kilka widoków lub zawiera warunki.
+  - Nazwa opisuje zawartość, np. `newListAlertContent` dla pola i przycisków alertu.
 - Każdy widok ma `#Preview` z przykładowymi danymi.
 
 ## Asynchroniczność i błędy
