@@ -17,11 +17,6 @@ struct ListsView: View {
 					ForEach(viewModel.lists) { list in
 						listRow(list)
 					}
-					.onDelete { offsets in
-						Task {
-							await viewModel.deleteLists(at: offsets)
-						}
-					}
 				}
 			}
 			// Przycisk poza listą, przypięty do dołu ekranu – widoczny niezależnie od przewinięcia.
@@ -35,6 +30,15 @@ struct ListsView: View {
 			.alert(.newListAlertTitle, isPresented: $viewModel.isNewListAlertPresented) {
 				newListAlertContent
 			}
+			.alert(
+				deleteListAlertTitle,
+				isPresented: $viewModel.isDeleteListAlertPresented,
+				presenting: viewModel.listPendingDeletion
+			) { _ in
+				deleteListAlertActions
+			} message: { _ in
+				Text(.deleteListAlertMessage)
+			}
 		}
 	}
 
@@ -47,6 +51,22 @@ struct ListsView: View {
 			Text(list.name)
 				.foregroundStyle(.primary)
 		}
+		.swipeActions {
+			deleteListButton(list)
+		}
+		// Przycisk przesunięcia chowa się po dotknięciu, więc wiersz czekający na potwierdzenie
+		// usunięcia jest wyróżniony, dopóki alert jest widoczny.
+		.listRowBackground(viewModel.listPendingDeletion?.id == list.id ? Color.red.opacity(0.2) : nil)
+	}
+
+	// MARK: - Przycisk usuwania listy
+
+	/// Bez roli `.destructive`, bo ta od razu usuwa wiersz z ekranu, zanim użytkownik potwierdzi.
+	private func deleteListButton(_ list: ShoppingList) -> some View {
+		Button(.listsDelete, systemImage: "trash") {
+			viewModel.deleteListTapped(list)
+		}
+		.tint(.red)
 	}
 
 	// MARK: - Przycisk dodawania listy
@@ -75,6 +95,24 @@ struct ListsView: View {
 		}
 		Button(.newListAlertAdd) {
 			viewModel.createList()
+		}
+	}
+
+	// MARK: - Alert usuwania listy
+
+	private var deleteListAlertTitle: Text {
+		Text(.deleteListAlertTitle(viewModel.listPendingDeletion?.name ?? ""))
+	}
+
+	@ViewBuilder
+	private var deleteListAlertActions: some View {
+		Button(.deleteListAlertDelete, role: .destructive) {
+			Task {
+				await viewModel.confirmDeleteList()
+			}
+		}
+		Button(role: .cancel) {
+			viewModel.cancelDeleteList()
 		}
 	}
 

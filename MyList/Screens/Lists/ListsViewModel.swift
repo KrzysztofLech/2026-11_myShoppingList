@@ -1,7 +1,6 @@
-import Foundation
 import Observation
 
-/// Stan ekranu list: listy główne i popup dodawania nowej listy.
+/// Stan ekranu list: listy główne, popup dodawania nowej listy i potwierdzenie usunięcia listy.
 
 @MainActor
 @Observable
@@ -14,6 +13,12 @@ final class ListsViewModel {
 
 	/// Nazwa wpisywana w popupie nowej listy.
 	var newListName = ""
+
+	/// Czy pokazać alert z potwierdzeniem usunięcia listy.
+	var isDeleteListAlertPresented = false
+
+	/// Lista czekająca na potwierdzenie usunięcia.
+	private(set) var listPendingDeletion: ShoppingList?
 
 	private let listsDataService: any ListsDataService
 
@@ -34,24 +39,36 @@ final class ListsViewModel {
 
 	// MARK: - Usuwanie listy
 
-	/// Usuwa listy wskazane gestem przesunięcia. Wiersze znikają od razu, a przy błędzie serwisu
+	/// Użytkownik wybrał 'Usuń' w wierszu listy: zapamiętuje listę i pokazuje alert z potwierdzeniem.
+	func deleteListTapped(_ list: ShoppingList) {
+		listPendingDeletion = list
+		isDeleteListAlertPresented = true
+	}
+
+	/// Użytkownik potwierdził usunięcie. Wiersz znika od razu, a przy błędzie serwisu
 	/// listy są pobierane ponownie, żeby ekran odpowiadał danym.
-	func deleteLists(at offsets: IndexSet) async {
-		let deletedLists = offsets.map { lists[$0] }
-		let deletedIDs = Set(deletedLists.map(\.id))
-		lists.removeAll { deletedIDs.contains($0.id) }
+	func confirmDeleteList() async {
+		guard let list = listPendingDeletion else {
+			return
+		}
+
+		listPendingDeletion = nil
+		lists.removeAll { $0.id == list.id }
 
 		do {
-			for list in deletedLists {
-				try await listsDataService.deleteList(id: list.id)
-			}
+			try await listsDataService.deleteList(id: list.id)
 		} catch {
-			AppLogger.error("Deleting lists failed: \(error)")
+			AppLogger.error("Deleting list failed: \(error)")
 			await loadLists()
 		}
 	}
 
-	// MARK: - Metody związane z dodaniem nowej listy
+	/// Użytkownik anulował usunięcie listy.
+	func cancelDeleteList() {
+		listPendingDeletion = nil
+	}
+
+	// MARK: - Dodawanie listy
 
 	/// Użytkownik dotknął „+”: pokazuje pusty popup nowej listy.
 	func addListTapped() {

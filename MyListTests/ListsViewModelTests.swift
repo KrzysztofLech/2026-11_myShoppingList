@@ -105,16 +105,44 @@ struct ListsViewModelTests {
 		#expect(viewModel.newListName.isEmpty)
 	}
 
-	@Test func deleteListsRemovesListsFromViewModelAndService() async throws {
+	@Test func deleteListTappedAsksForConfirmation() async {
+		let viewModel = ListsViewModel(listsDataService: ListsDataServiceImp())
+		await viewModel.loadLists()
+		let list = ShoppingList.samples[0]
+
+		viewModel.deleteListTapped(list)
+
+		#expect(viewModel.isDeleteListAlertPresented)
+		#expect(viewModel.listPendingDeletion == list)
+		#expect(viewModel.lists == ShoppingList.samples)
+	}
+
+	@Test func confirmDeleteListRemovesListFromViewModelAndService() async throws {
 		let service = ListsDataServiceImp()
 		let viewModel = ListsViewModel(listsDataService: service)
 		await viewModel.loadLists()
 
-		await viewModel.deleteLists(at: IndexSet([0, 2]))
+		viewModel.deleteListTapped(ShoppingList.samples[0])
+		await viewModel.confirmDeleteList()
 
-		let expected = [ShoppingList.samples[1]]
+		let expected = Array(ShoppingList.samples.dropFirst())
 		#expect(viewModel.lists == expected)
 		#expect(try await service.mainLists() == expected)
+		#expect(viewModel.listPendingDeletion == nil)
+	}
+
+	@Test func cancelDeleteListKeepsLists() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		viewModel.deleteListTapped(ShoppingList.samples[0])
+		viewModel.cancelDeleteList()
+		await viewModel.confirmDeleteList()
+
+		#expect(viewModel.lists == ShoppingList.samples)
+		#expect(try await service.mainLists() == ShoppingList.samples)
+		#expect(viewModel.listPendingDeletion == nil)
 	}
 
 	@Test func failedDeletingRestoresListsFromService() async {
@@ -123,7 +151,8 @@ struct ListsViewModelTests {
 		await viewModel.loadLists()
 
 		await service.setDeleteError(CancellationError())
-		await viewModel.deleteLists(at: IndexSet(integer: 0))
+		viewModel.deleteListTapped(ShoppingList.samples[0])
+		await viewModel.confirmDeleteList()
 
 		#expect(viewModel.lists == ShoppingList.samples)
 	}
