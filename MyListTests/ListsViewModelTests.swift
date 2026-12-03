@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import MyList
@@ -18,13 +19,20 @@ struct ListsViewModelTests {
 			return lists
 		}
 
+		func deleteList(id: UUID) async throws {
+			if let error {
+				throw error
+			}
+		}
+
 	}
 
-	/// Zaślepka serwisu list, której błąd pobierania można włączyć w trakcie testu.
+	/// Zaślepka serwisu list, której błędy pobierania i usuwania można włączyć w trakcie testu.
 	private actor ChangingListsDataServiceStub: ListsDataService {
 
 		private let lists: [ShoppingList]
 		private var error: (any Error)?
+		private var deleteError: (any Error)?
 
 		init(lists: [ShoppingList]) {
 			self.lists = lists
@@ -34,11 +42,21 @@ struct ListsViewModelTests {
 			self.error = error
 		}
 
+		func setDeleteError(_ error: any Error) {
+			deleteError = error
+		}
+
 		func mainLists() async throws -> [ShoppingList] {
 			if let error {
 				throw error
 			}
 			return lists
+		}
+
+		func deleteList(id: UUID) async throws {
+			if let deleteError {
+				throw deleteError
+			}
 		}
 
 	}
@@ -85,6 +103,29 @@ struct ListsViewModelTests {
 
 		#expect(viewModel.isNewListAlertPresented)
 		#expect(viewModel.newListName.isEmpty)
+	}
+
+	@Test func deleteListsRemovesListsFromViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		await viewModel.deleteLists(at: IndexSet([0, 2]))
+
+		let expected = [ShoppingList.samples[1]]
+		#expect(viewModel.lists == expected)
+		#expect(try await service.mainLists() == expected)
+	}
+
+	@Test func failedDeletingRestoresListsFromService() async {
+		let service = ChangingListsDataServiceStub(lists: ShoppingList.samples)
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		await service.setDeleteError(CancellationError())
+		await viewModel.deleteLists(at: IndexSet(integer: 0))
+
+		#expect(viewModel.lists == ShoppingList.samples)
 	}
 
 }

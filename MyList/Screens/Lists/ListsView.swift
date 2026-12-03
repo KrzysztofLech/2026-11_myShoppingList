@@ -17,6 +17,11 @@ struct ListsView: View {
 					ForEach(viewModel.lists) { list in
 						listRow(list)
 					}
+					.onDelete { offsets in
+						Task {
+							await viewModel.deleteLists(at: offsets)
+						}
+					}
 				}
 			}
 			// Przycisk poza listą, przypięty do dołu ekranu – widoczny niezależnie od przewinięcia.

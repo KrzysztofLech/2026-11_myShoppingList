@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 /// Stan ekranu list: listy główne i popup dodawania nowej listy.
@@ -20,12 +21,33 @@ final class ListsViewModel {
 		self.listsDataService = listsDataService
 	}
 
+	// MARK: - Pobieranie list
+
 	/// Pobiera listy główne z serwisu; przy błędzie zostawia dotychczasowe listy.
 	func loadLists() async {
 		do {
 			lists = try await listsDataService.mainLists()
 		} catch {
 			AppLogger.error("Loading lists failed: \(error)")
+		}
+	}
+
+	// MARK: - Usuwanie listy
+
+	/// Usuwa listy wskazane gestem przesunięcia. Wiersze znikają od razu, a przy błędzie serwisu
+	/// listy są pobierane ponownie, żeby ekran odpowiadał danym.
+	func deleteLists(at offsets: IndexSet) async {
+		let deletedLists = offsets.map { lists[$0] }
+		let deletedIDs = Set(deletedLists.map(\.id))
+		lists.removeAll { deletedIDs.contains($0.id) }
+
+		do {
+			for list in deletedLists {
+				try await listsDataService.deleteList(id: list.id)
+			}
+		} catch {
+			AppLogger.error("Deleting lists failed: \(error)")
+			await loadLists()
 		}
 	}
 
