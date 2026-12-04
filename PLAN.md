@@ -172,28 +172,29 @@ Decyzja: SwiftUI + Core Data z NSPersistentCloudKitContainer, z bazą prywatną 
 - **Teksty:** String Catalog (Localizable.xcstrings), PL i EN.
 - **Kod:** Git, prywatne repozytorium GitHub.
 
-## Model danych (wstępny)
+## Model danych
 
-Lista i pod-lista to ta sama encja; pod-lista ma ustawiony `parent`. Udostępniana jest lista główna. Wymogi CloudKit: wszystkie atrybuty opcjonalne lub z wartością domyślną, relacje opcjonalne i z odwrotnością, bez ograniczeń unikalności.
+Model w kodzie (`Core/Models/`) to struktury wartościowe `ShoppingList` i `ShoppingItem` (`Identifiable`, `Hashable`, `Sendable`). Lista i pod-lista to ten sam typ; pod-listy są zagnieżdżone w `sublists` listy głównej. Tylko jeden poziom: pod-lista nie ma własnych pod-list (pilnuje aplikacja). Udostępniana jest lista główna.
 
-| Encja | Atrybut | Typ | Uwagi |
+| Typ | Pole | Typ Swift | Uwagi |
 | --- | --- | --- | --- |
-| ShoppingList | id | UUID |  |
+| ShoppingList | id | UUID | stałe (`let`) |
 | ShoppingList | name | String |  |
-| ShoppingList | createdAt | Date |  |
-| ShoppingList | sortOrder | Double | na przyszłość; na razie kolejność wg createdAt, bez sortowania |
-| ShoppingList | parent | relacja | lista główna; puste dla listy głównej |
-| ShoppingList | children | relacja 1→wiele | pod-listy, usuwanie kaskadowe; tylko jeden poziom (pilnuje aplikacja) |
-| ShoppingList | items | relacja 1→wiele | do ShoppingItem, usuwanie kaskadowe |
-| ShoppingItem | id | UUID |  |
+| ShoppingList | createdAt | Date | stałe; listy wyświetlane według niej rosnąco |
+| ShoppingList | sortOrder | Double | domyślnie 0; kolejność ręczna na przyszłość, na razie nieużywana |
+| ShoppingList | items | [ShoppingItem] | pozycje listy |
+| ShoppingList | sublists | [ShoppingList] | pod-listy; tylko jeden poziom |
+| ShoppingItem | id | UUID | stałe (`let`) |
 | ShoppingItem | name | String | w v1 jedyne pole treści |
+| ShoppingItem | sortOrder | Double | domyślnie 0; Double ułatwia wstawianie między elementy |
+| ShoppingItem | createdAt | Date | stałe; kiedy dodano |
+| ShoppingItem | updatedAt | Date |  |
+| ShoppingItem | createdBy | String? | kto dodał (identyfikator użytkownika iCloud) |
 | ShoppingItem | isChecked | Bool | domyślnie false |
-| ShoppingItem | sortOrder | Double | Double ułatwia wstawianie między elementy |
-| ShoppingItem | createdAt, updatedAt | Date | createdAt = kiedy dodano |
-| ShoppingItem | createdBy | String | kto dodał (identyfikator użytkownika iCloud) |
-| ShoppingItem | checkedAt | Date | kiedy odhaczono; puste, gdy nieodhaczona |
-| ShoppingItem | checkedBy | String | kto odhaczył (identyfikator użytkownika iCloud) |
-| ShoppingItem | list | relacja | odwrotna do items |
+| ShoppingItem | checkedAt | Date? | kiedy odhaczono; `nil`, gdy nieodhaczona |
+| ShoppingItem | checkedBy | String? | kto odhaczył (identyfikator użytkownika iCloud) |
+
+Przy przejściu na Core Data z CloudKit zagnieżdżenie zostanie odwzorowane relacjami (lista ↔ pod-listy, lista ↔ pozycje, z odwrotnościami i usuwaniem kaskadowym). Wymogi CloudKit: wszystkie atrybuty opcjonalne lub z wartością domyślną, relacje opcjonalne i z odwrotnością, bez ograniczeń unikalności.
 
 Pola createdBy, createdAt, checkedBy i checkedAt są zapisywane od początku, ale na razie nie są wyświetlane. Imiona do wyświetlania (np. „dodała Ania”) pochodzą z uczestników CKShare, więc pokazywanie ma sens dopiero po wprowadzeniu współdzielenia.
 
