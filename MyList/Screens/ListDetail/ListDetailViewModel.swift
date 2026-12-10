@@ -1,6 +1,7 @@
+import Foundation
 import Observation
 
-/// Stan ekranu detali listy: lista przekazana z ekranu list, jej pozycje i pod-listy.
+/// Stan ekranu detali listy
 
 @MainActor
 @Observable
@@ -8,8 +9,13 @@ final class ListDetailViewModel {
 
 	let list: ShoppingList
 
+	/// Identyfikator wybranej pod-listy; `nil`, gdy pokazywane są pozycje listy głównej.
+	private(set) var selectedSublistID: UUID?
+
+	/// Pozycje wybranej pod-listy albo, gdy żadna nie jest wybrana, pozycje listy głównej.
 	var items: [ShoppingItem] {
-		list.items
+		let selectedSublist = list.sublists.first { $0.id == selectedSublistID }
+		return selectedSublist?.items ?? list.items
 	}
 
 	var sublists: [ShoppingList] {
@@ -22,9 +28,13 @@ final class ListDetailViewModel {
 
 	// MARK: - Pod-listy
 
+	func isSelected(_ sublist: ShoppingList) -> Bool {
+		sublist.id == selectedSublistID
+	}
+
+	/// Wybiera pod-listę; ponowne dotknięcie wybranej pod-listy odznacza ją i przywraca pozycje listy głównej.
 	func sublistTapped(_ sublist: ShoppingList) {
-		AppLogger.info("UI: tapped sublist '\(sublist.name)'")
-		// TODO(step-3): zastąpić pozycje listy głównej pozycjami wybranej pod-listy
+		selectedSublistID = isSelected(sublist) ? nil : sublist.id
 	}
 
 	func addSublistTapped() {

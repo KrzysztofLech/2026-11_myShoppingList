@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Ekran detali listy: pozycje listy i przewijany poziomo pasek pod-list na dole ekranu.
+/// Ekran detali
 
 struct ListDetailView: View {
 
@@ -62,7 +62,8 @@ struct ListDetailView: View {
 		Button(sublist.name) {
 			viewModel.sublistTapped(sublist)
 		}
-		.buttonStyle(.glass)
+		// Wybrana pod-lista wyróżniona szkłem w kolorze akcentu.
+		.buttonStyle(.glass(viewModel.isSelected(sublist) ? .regular.tint(.accentColor) : .regular))
 		.controlSize(.large)
 	}
 

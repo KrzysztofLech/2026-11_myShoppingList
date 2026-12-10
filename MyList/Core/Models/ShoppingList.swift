@@ -50,8 +50,9 @@ nonisolated extension ShoppingList {
 					createdAt: sampleDate(minutes: 3),
 					items: [
 						sampleItem(name: "Masło z Lidla", sortOrder: 0, minutes: 7),
-						sampleItem(name: "Ser żółty z Lidla", sortOrder: 1, minutes: 8, isChecked: true),
-						sampleItem(name: "Pomidory z Lidla", sortOrder: 2, minutes: 9)
+						sampleItem(name: "Ser żółty z Lidla", sortOrder: 1, minutes: 8),
+						sampleItem(name: "Pomidory z Lidla", sortOrder: 2, minutes: 9),
+						sampleItem(name: "Kefir z Lidla", sortOrder: 3, minutes: 10)
 					]
 				),
 				ShoppingList(

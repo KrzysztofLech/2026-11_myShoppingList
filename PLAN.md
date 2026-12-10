@@ -93,6 +93,9 @@ Logika po ekranie startowym:
 - Domyślnie pokazuje pozycje listy głównej (w v1 tylko nazwa); odhaczona pozycja zostaje na miejscu, wyszarzona.
 - Gdy lista nie ma pozycji, w miejscu listy pozycji pokazuje się grafika (komponent `EmptyListPlaceholder`; roboczo ikona, docelowa grafika z projektem w Figma).
 - Na dole ekranu, pod listą pozycji, przewijany poziomo pasek z przyciskami pod-list. Dotknięcie przycisku pod-listy zastępuje pozycje listy głównej pozycjami tej pod-listy (bez przechodzenia na nowy ekran).
+  - Wybrana pod-lista jest wyróżniona kolorem przycisku. Naraz wybrana jest co najwyżej jedna pod-lista: dotknięcie innej wygasza poprzednią i wyróżnia nową.
+  - Gdy wybrana pod-lista nie ma pozycji, pokazuje się `EmptyListPlaceholder`.
+  - Ponowne dotknięcie wybranej pod-listy odznacza ją i przywraca pozycje listy głównej.
 - Na końcu paska okrągły przycisk „+” tworzący nową pod-listę. Jeśli lista nie ma pod-list, pasek zawiera tylko ten przycisk.
 - Pod-lista nie może mieć własnych pod-list (jeden poziom).
 - Pod-listy są wyświetlane w kolejności utworzenia (bez sortowania).
@@ -194,6 +197,35 @@ Przed rozpoczęciem każdego kroku spisujemy jego specyfikację w tym formacie (
 - [ ] Projekt się buduje bez ostrzeżeń
 - [ ] Testy przechodzą
 - [ ] Z ekranu list da się przejść do detali każdej listy i wrócić
+
+### Krok 3: Wybór pod-listy w detalach listy
+
+**Cel:** dotknięcie nazwy pod-listy na pasku na dole ekranu detali pokazuje pozycje tej pod-listy zamiast pozycji listy głównej.
+
+**Faza:** UI i logika (wybór pod-listy to tylko stan ekranu w ViewModelu, bez serwisów)
+
+**Zakres**
+- Wchodzi: wybór pod-listy dotknięciem jej przycisku na pasku; wyróżnienie wybranej pod-listy kolorem (szkło w kolorze akcentu); najwyżej jedna wybrana pod-lista; pozycje wybranej pod-listy w miejscu pozycji listy głównej; `EmptyListPlaceholder` dla pustej pod-listy; odznaczenie ponownym dotknięciem i powrót do pozycji listy głównej; testy logiki.
+- Nie wchodzi: tworzenie nowej pod-listy przyciskiem „+” (nadal tylko log); dodawanie, odhaczanie i usuwanie pozycji; zapamiętywanie wybranej pod-listy po wyjściu z ekranu.
+
+**Pliki do utworzenia / zmiany**
+- `Screens/ListDetail/ListDetailViewModel.swift` – `selectedSublistID`, `isSelected(_:)`, `sublistTapped(_:)` przełącza wybór; `items` zwraca pozycje wybranej pod-listy albo listy głównej.
+- `Screens/ListDetail/ListDetailView.swift` – przycisk wybranej pod-listy ze stylem `.glass(.regular.tint(.accentColor))`.
+- `MyListTests/ListDetailViewModelTests.swift` – testy wyboru pod-listy.
+
+**Oczekiwane zachowanie**
+- Po otwarciu detali żadna pod-lista nie jest wybrana, widać pozycje listy głównej.
+- Dotknięcie pod-listy wyróżnia jej przycisk i pokazuje jej pozycje (albo grafikę pustej listy).
+- Dotknięcie innej pod-listy przenosi wyróżnienie i pokazuje jej pozycje.
+- Ponowne dotknięcie wybranej pod-listy usuwa wyróżnienie i przywraca pozycje listy głównej.
+
+**Testy**
+- `ListDetailViewModel`: bez wyboru pokazuje pozycje listy głównej; wybór pod-listy pokazuje jej pozycje; wybór innej pod-listy zmienia wybór; ponowne dotknięcie odznacza; pusta pod-lista daje pustą listę pozycji.
+
+**Kryteria „gotowe”**
+- [ ] Projekt się buduje bez ostrzeżeń
+- [ ] Testy przechodzą
+- [ ] Wybór, zmiana i odznaczenie pod-listy działają zgodnie z opisem
 
 ## Architektura i technologie
 
