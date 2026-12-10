@@ -24,6 +24,9 @@ struct ListsView: View {
 				addListButton
 			}
 			.navigationTitle(.listsTitle)
+			.navigationDestination(for: ShoppingList.self) { list in
+				ListDetailView(viewModel: viewModel.makeListDetailViewModel(for: list))
+			}
 			.task {
 				await viewModel.loadLists()
 			}
@@ -45,18 +48,13 @@ struct ListsView: View {
 	// MARK: - Wiersz listy
 
 	private func listRow(_ list: ShoppingList) -> some View {
-		Button {
-			viewModel.selectList(list)
-		} label: {
-			Text(list.name)
-				.foregroundStyle(.primary)
-		}
-		.swipeActions {
-			deleteListButton(list)
-		}
-		// Przycisk przesunięcia chowa się po dotknięciu, więc wiersz czekający na potwierdzenie
-		// usunięcia jest wyróżniony, dopóki alert jest widoczny.
-		.listRowBackground(viewModel.listPendingDeletion?.id == list.id ? Color.red.opacity(0.2) : nil)
+		NavigationLink(list.name, value: list)
+			.swipeActions {
+				deleteListButton(list)
+			}
+			// Przycisk przesunięcia chowa się po dotknięciu, więc wiersz czekający na potwierdzenie
+			// usunięcia jest wyróżniony, dopóki alert jest widoczny.
+			.listRowBackground(viewModel.listPendingDeletion?.id == list.id ? Color.red.opacity(0.2) : nil)
 	}
 
 	// MARK: - Przycisk usuwania listy
@@ -72,14 +70,9 @@ struct ListsView: View {
 	// MARK: - Przycisk dodawania listy
 
 	private var addListButton: some View {
-		Button(.listsAddList, systemImage: "plus") {
+		CircleAddButton(title: .listsAddList) {
 			viewModel.addListTapped()
 		}
-		.labelStyle(.iconOnly)
-		.font(.title2)
-		.buttonStyle(.glassProminent)
-		.buttonBorderShape(.circle)
-		.controlSize(.large)
 		.padding(.bottom, 8)
 	}
 

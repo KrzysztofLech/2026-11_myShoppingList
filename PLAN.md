@@ -89,9 +89,11 @@ Logika po ekranie startowym:
 
 ### 3. Ekran z detalami listy
 
-- Pozycje listy (w v1 tylko nazwa); odhaczona pozycja zostaje na miejscu, wyszarzona.
-- Na dole ekranu sekcja z dostępnymi pod-listami; dotknięcie pod-listy otwiera jej detale.
-- Jeśli lista nie ma pod-list, w tej sekcji jest tylko przycisk dodania pod-listy.
+- Otwierany dotknięciem listy na ekranie list; dane listy są przekazywane z ekranu list.
+- Domyślnie pokazuje pozycje listy głównej (w v1 tylko nazwa); odhaczona pozycja zostaje na miejscu, wyszarzona.
+- Gdy lista nie ma pozycji, w miejscu listy pozycji pokazuje się grafika (komponent `EmptyListPlaceholder`; roboczo ikona, docelowa grafika z projektem w Figma).
+- Na dole ekranu, pod listą pozycji, przewijany poziomo pasek z przyciskami pod-list. Dotknięcie przycisku pod-listy zastępuje pozycje listy głównej pozycjami tej pod-listy (bez przechodzenia na nowy ekran).
+- Na końcu paska okrągły przycisk „+” tworzący nową pod-listę. Jeśli lista nie ma pod-list, pasek zawiera tylko ten przycisk.
 - Pod-lista nie może mieć własnych pod-list (jeden poziom).
 - Pod-listy są wyświetlane w kolejności utworzenia (bez sortowania).
 - Sposób dodawania, usuwania i odhaczania pozycji zostanie doprecyzowany przy projektowaniu UI.
@@ -159,6 +161,39 @@ Przed rozpoczęciem każdego kroku spisujemy jego specyfikację w tym formacie (
 - [ ] Testy przechodzą
 - [ ] …
 ```
+
+### Krok 2: Detale listy i nawigacja z ekranu list
+
+**Cel:** dotknięcie listy na ekranie list otwiera nowy ekran z detalami tej listy.
+
+**Faza:** UI (patrz „Dwie fazy każdego kroku” w CLAUDE.md)
+
+**Zakres**
+- Wchodzi: nawigacja z ekranu list do detali (`NavigationLink` + `navigationDestination`, powrót standardowym przyciskiem i gestem); ekran detali z tytułem (nazwa listy) i pozycjami listy głównej; grafika w miejscu pustej listy pozycji; przewijany poziomo pasek pod-list na dole ekranu z okrągłym przyciskiem „+” na końcu; dane listy przekazywane z ekranu list.
+- Nie wchodzi: wczytywanie listy z `ListsDataService`; zastępowanie pozycji pozycjami wybranej pod-listy i tworzenie pod-listy (krok 3, przyciski tylko logują); dodawanie, odhaczanie i usuwanie pozycji; automatyczne otwieranie detali po starcie (1 lista / lista domyślna).
+
+**Pliki do utworzenia / zmiany**
+- `Screens/ListDetail/ListDetailView.swift` – ekran detali: pozycje albo `EmptyListPlaceholder`, pasek pod-list.
+- `Screens/ListDetail/ListDetailViewModel.swift` – przekazana lista, wyświetlane pozycje i pod-listy, akcje przycisków (na razie log `UI: …` i `TODO(step-3)`).
+- `Core/UIComponents/EmptyListPlaceholder.swift` – grafika pustej listy (roboczo ikona SF Symbols).
+- `Core/UIComponents/CircleAddButton.swift` – okrągły przycisk „+”, wspólny dla ekranu list i detali.
+- `Screens/Lists/ListsView.swift` – wiersz listy jako `NavigationLink`, `navigationDestination` do detali, przycisk dodawania przez `CircleAddButton`.
+- `Screens/Lists/ListsViewModel.swift` – `makeListDetailViewModel(for:)` zamiast `selectList(_:)`.
+- `Localizable.xcstrings` – `emptyListPlaceholder.label`, `listDetail.addSublist` (EN, PL).
+
+**Oczekiwane zachowanie**
+- Dotknięcie listy otwiera jej detale z nazwą w tytule i pozycjami listy głównej; odhaczone pozycje są wyszarzone.
+- Lista bez pozycji pokazuje grafikę zamiast listy pozycji.
+- Na dole ekranu przyciski pod-list i „+”; ich dotknięcie tylko zapisuje wpis w loggerze.
+- Przycisk „wstecz” i gest krawędzi wracają do ekranu list.
+
+**Testy**
+- W fazie logiki: `ListDetailViewModel` pokazuje pozycje i pod-listy przekazanej listy; `ListsViewModel.makeListDetailViewModel(for:)` przekazuje wybraną listę.
+
+**Kryteria „gotowe”**
+- [ ] Projekt się buduje bez ostrzeżeń
+- [ ] Testy przechodzą
+- [ ] Z ekranu list da się przejść do detali każdej listy i wrócić
 
 ## Architektura i technologie
 

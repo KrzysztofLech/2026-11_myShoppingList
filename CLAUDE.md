@@ -85,6 +85,10 @@
   - `@ViewBuilder`, gdy element zwraca kilka widoków lub zawiera warunki.
   - Nazwa opisuje zawartość, np. `newListAlertContent` dla pola i przycisków alertu.
 - Każdy widok ma `#Preview` z przykładowymi danymi.
+- `HStack`, `VStack` (także `LazyHStack`, `LazyVStack`) zawsze z jawnym parametrem `spacing`. Gdy ma być odstęp
+  domyślny, wpisz `spacing: nil` (domyślna wartość – odstęp dobierany automatycznie przez system).
+- `ScrollView` zawsze z jawnym parametrem `showsIndicators` w inicjalizatorze, np.
+  `ScrollView(.horizontal, showsIndicators: false)`, zamiast modyfikatora `.scrollIndicators(_:)`.
 
 ## Asynchroniczność i błędy
 

@@ -95,10 +95,11 @@ final class ListsViewModel {
 		AppLogger.info("UI: tapped 'Cancel' in new list alert")
 	}
 
-	/// Użytkownik dotknął listę.
-	func selectList(_ list: ShoppingList) {
-		AppLogger.info("UI: tapped list '\(list.name)'")
-		// TODO(step-2): zalogować wybór listy (nawigacja do detali w kolejnym kroku)
+	// MARK: - Detale listy
+
+	/// Tworzy ViewModel ekranu detali dla wybranej listy; dane listy są przekazywane bezpośrednio.
+	func makeListDetailViewModel(for list: ShoppingList) -> ListDetailViewModel {
+		ListDetailViewModel(list: list)
 	}
 
 }
