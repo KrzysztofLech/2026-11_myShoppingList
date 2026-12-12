@@ -17,6 +17,9 @@ struct ListDetailView: View {
 				sublistsBar
 			}
 			.navigationTitle(viewModel.list.name)
+			.alert(.newSublistAlertTitle, isPresented: $viewModel.isNewSublistAlertPresented) {
+				newSublistAlertContent
+			}
 	}
 
 	// MARK: - Pozycje
@@ -67,16 +70,31 @@ struct ListDetailView: View {
 		.controlSize(.large)
 	}
 
+	// MARK: - Alert nowej pod-listy
+
+	@ViewBuilder
+	private var newSublistAlertContent: some View {
+		TextField(text: $viewModel.newSublistName) {
+			Text(.newSublistAlertNamePlaceholder)
+		}
+		Button(role: .cancel) {}
+		Button(.newSublistAlertAdd) {
+			Task {
+				await viewModel.createSublist()
+			}
+		}
+	}
+
 }
 
 #Preview {
 	NavigationStack {
-		ListDetailView(viewModel: ListDetailViewModel(list: ShoppingList.samples[0]))
+		ListDetailView(viewModel: ListDetailViewModel(list: ShoppingList.samples[0], listsDataService: ListsDataServiceImp()))
 	}
 }
 
 #Preview("Empty") {
 	NavigationStack {
-		ListDetailView(viewModel: ListDetailViewModel(list: ShoppingList.samples[2]))
+		ListDetailView(viewModel: ListDetailViewModel(list: ShoppingList.samples[2], listsDataService: ListsDataServiceImp()))
 	}
 }

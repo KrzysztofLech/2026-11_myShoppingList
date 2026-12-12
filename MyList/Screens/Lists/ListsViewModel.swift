@@ -99,7 +99,7 @@ final class ListsViewModel {
 
 	/// Tworzy ViewModel ekranu detali dla wybranej listy; dane listy są przekazywane bezpośrednio.
 	func makeListDetailViewModel(for list: ShoppingList) -> ListDetailViewModel {
-		ListDetailViewModel(list: list)
+		ListDetailViewModel(list: list, listsDataService: listsDataService)
 	}
 
 }

@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class ListDetailViewModel {
 
-	let list: ShoppingList
+	private(set) var list: ShoppingList
 
 	/// Identyfikator wybranej pod-listy; `nil`, gdy pokazywane są pozycje listy głównej.
 	private(set) var selectedSublistID: UUID?
@@ -22,8 +22,17 @@ final class ListDetailViewModel {
 		list.sublists
 	}
 
-	init(list: ShoppingList) {
+	/// Czy pokazać popup z polem na nazwę nowej pod-listy.
+	var isNewSublistAlertPresented = false
+
+	/// Nazwa wpisywana w popupie nowej pod-listy.
+	var newSublistName = ""
+
+	private let listsDataService: any ListsDataService
+
+	init(list: ShoppingList, listsDataService: any ListsDataService) {
 		self.list = list
+		self.listsDataService = listsDataService
 	}
 
 	// MARK: - Pod-listy
@@ -37,9 +46,24 @@ final class ListDetailViewModel {
 		selectedSublistID = isSelected(sublist) ? nil : sublist.id
 	}
 
+	// MARK: - Dodawanie pod-listy
+
 	func addSublistTapped() {
-		AppLogger.info("UI: tapped 'Add Sublist'")
-		// TODO(step-3): utworzyć nową pod-listę
+		newSublistName = ""
+		isNewSublistAlertPresented = true
+	}
+
+	func createSublist() async {
+		let name = newSublistName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+		guard !name.isEmpty else { return }
+
+		do {
+			let sublist = try await listsDataService.createSublist(name: name, listID: list.id)
+			list.sublists.append(sublist)
+		} catch {
+			AppLogger.error("Creating sublist failed: \(error)")
+		}
 	}
 
 }

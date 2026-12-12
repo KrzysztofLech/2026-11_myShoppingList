@@ -45,4 +45,29 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
+	@Test func createSublistAppendsSublistAtEndOfThatList() async throws {
+		let service = ListsDataServiceImp()
+		let parent = ShoppingList.samples[0]
+
+		let created = try await service.createSublist(name: "Biedronka", listID: parent.id)
+
+		let lists = try await service.mainLists()
+		#expect(created.name == "Biedronka")
+		#expect(lists[0].sublists == parent.sublists + [created])
+		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
+	}
+
+	@Test func creatingSublistInMissingListThrowsListNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.createSublist(name: "Biedronka", listID: missingID)
+		} throws: { error in
+			guard case ListsDataServiceError.listNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
 }

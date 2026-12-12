@@ -6,10 +6,34 @@ import Testing
 @MainActor
 struct ListDetailViewModelTests {
 
+	/// Zaślepka serwisu list, która przy tworzeniu pod-listy zwraca nową pod-listę albo rzuca błąd.
+	private struct ListsDataServiceStub: ListsDataService {
+
+		var error: (any Error)?
+
+		func mainLists() async throws -> [ShoppingList] {
+			[]
+		}
+
+		func createList(name: String) async throws -> ShoppingList {
+			ShoppingList(name: name, createdAt: Date())
+		}
+
+		func deleteList(id: UUID) async throws {}
+
+		func createSublist(name: String, listID: UUID) async throws -> ShoppingList {
+			if let error {
+				throw error
+			}
+			return ShoppingList(name: name, createdAt: Date())
+		}
+
+	}
+
 	private let list = ShoppingList.samples[0]
 
 	@Test func showsMainListItemsWhenNoSublistSelected() {
-		let viewModel = ListDetailViewModel(list: list)
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
 
 		#expect(viewModel.selectedSublistID == nil)
 		#expect(viewModel.items == list.items)
@@ -17,7 +41,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func tappingSublistShowsItsItems() {
-		let viewModel = ListDetailViewModel(list: list)
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
 		let sublist = list.sublists[0]
 
 		viewModel.sublistTapped(sublist)
@@ -27,7 +51,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func tappingOtherSublistChangesSelection() {
-		let viewModel = ListDetailViewModel(list: list)
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
 		let first = list.sublists[0]
 		let second = list.sublists[1]
 
@@ -40,7 +64,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func tappingSelectedSublistDeselectsIt() {
-		let viewModel = ListDetailViewModel(list: list)
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
 		let sublist = list.sublists[0]
 
 		viewModel.sublistTapped(sublist)
@@ -58,11 +82,55 @@ struct ListDetailViewModelTests {
 			items: list.items,
 			sublists: [emptySublist]
 		)
-		let viewModel = ListDetailViewModel(list: listWithEmptySublist)
+		let viewModel = ListDetailViewModel(list: listWithEmptySublist, listsDataService: ListsDataServiceStub())
 
 		viewModel.sublistTapped(emptySublist)
 
 		#expect(viewModel.items.isEmpty)
+	}
+
+	// MARK: - Dodawanie pod-listy
+
+	@Test func addSublistTappedShowsEmptyNewSublistAlert() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.newSublistName = "Stara nazwa"
+
+		viewModel.addSublistTapped()
+
+		#expect(viewModel.isNewSublistAlertPresented)
+		#expect(viewModel.newSublistName.isEmpty)
+	}
+
+	@Test func createSublistAppendsTrimmedSublistToViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		viewModel.newSublistName = "  Biedronka  "
+
+		await viewModel.createSublist()
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.sublists.count == list.sublists.count + 1)
+		#expect(viewModel.sublists.last?.name == "Biedronka")
+		#expect(serviceList.sublists == viewModel.sublists)
+	}
+
+	@Test func createSublistWithBlankNameDoesNothing() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.newSublistName = "   "
+
+		await viewModel.createSublist()
+
+		#expect(viewModel.sublists == list.sublists)
+	}
+
+	@Test func failedCreatingKeepsSublists() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.listNotFound(id: list.id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		viewModel.newSublistName = "Biedronka"
+
+		await viewModel.createSublist()
+
+		#expect(viewModel.sublists == list.sublists)
 	}
 
 }

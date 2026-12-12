@@ -12,6 +12,9 @@ nonisolated protocol ListsDataService: Sendable {
 
 	/// Usuwa listę główną razem z jej pod-listami i pozycjami.
 	func deleteList(id: UUID) async throws
+
+	/// Tworzy nową pod-listę o podanej nazwie i dopisuje ją na koniec pod-list wskazanej listy głównej.
+	func createSublist(name: String, listID: UUID) async throws -> ShoppingList
 }
 
 // MARK: - Implementacja
@@ -41,6 +44,16 @@ actor ListsDataServiceImp: ListsDataService {
 		}
 
 		lists.remove(at: index)
+	}
+
+	func createSublist(name: String, listID: UUID) async throws -> ShoppingList {
+		guard let index = lists.firstIndex(where: { $0.id == listID }) else {
+			throw ListsDataServiceError.listNotFound(id: listID)
+		}
+
+		let sublist = ShoppingList(name: name, createdAt: Date())
+		lists[index].sublists.append(sublist)
+		return sublist
 	}
 
 }

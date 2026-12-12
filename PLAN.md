@@ -97,6 +97,7 @@ Logika po ekranie startowym:
   - Gdy wybrana pod-lista nie ma pozycji, pokazuje się `EmptyListPlaceholder`.
   - Ponowne dotknięcie wybranej pod-listy odznacza ją i przywraca pozycje listy głównej.
 - Na końcu paska okrągły przycisk „+” tworzący nową pod-listę. Jeśli lista nie ma pod-list, pasek zawiera tylko ten przycisk.
+  - Dotknięcie „+” pokazuje alert z polem na nazwę, tak jak przy dodawaniu listy na ekranie list. Nowa pod-lista trafia na koniec paska; pusta nazwa (same spacje) jest pomijana.
 - Pod-lista nie może mieć własnych pod-list (jeden poziom).
 - Pod-listy są wyświetlane w kolejności utworzenia (bez sortowania).
 - Sposób dodawania, usuwania i odhaczania pozycji zostanie doprecyzowany przy projektowaniu UI.
@@ -226,6 +227,38 @@ Przed rozpoczęciem każdego kroku spisujemy jego specyfikację w tym formacie (
 - [ ] Projekt się buduje bez ostrzeżeń
 - [ ] Testy przechodzą
 - [ ] Wybór, zmiana i odznaczenie pod-listy działają zgodnie z opisem
+
+### Krok 4: Tworzenie pod-listy
+
+**Cel:** przycisk „+” na pasku pod-list w detalach listy tworzy nową pod-listę, w ten sam sposób jak dodawanie listy na ekranie list.
+
+**Faza:** UI i logika (wzorem dodawania listy, które ma już obie fazy)
+
+**Zakres**
+- Wchodzi: alert z polem na nazwę po dotknięciu „+”; utworzenie pod-listy w `ListsDataService` i dopisanie jej na koniec paska; pominięcie pustej nazwy; nazwa bez spacji na brzegach; przy błędzie serwisu pod-listy się nie zmieniają, a szczegóły trafiają do loggera; testy logiki.
+- Nie wchodzi: zmiana nazwy i usuwanie pod-listy; automatyczny wybór nowej pod-listy; alert z informacją o błędzie dla użytkownika.
+
+**Pliki do utworzenia / zmiany**
+- `Core/Services/ListsDataService.swift` – `createSublist(name:listID:)`; dla nieistniejącej listy błąd `listNotFound`.
+- `Screens/ListDetail/ListDetailViewModel.swift` – serwis list wstrzykiwany przez `init`; `isNewSublistAlertPresented`, `newSublistName`, `addSublistTapped()`, `createSublist()`.
+- `Screens/ListDetail/ListDetailView.swift` – alert nowej pod-listy (pole nazwy, „Anuluj”, „Dodaj”).
+- `Screens/Lists/ListsViewModel.swift` – `makeListDetailViewModel(for:)` przekazuje serwis list.
+- `Localizable.xcstrings` – `newSublistAlert.title`, `newSublistAlert.namePlaceholder`, `newSublistAlert.add` (EN, PL).
+- `MyListTests/ListDetailViewModelTests.swift`, `MyListTests/ListsDataServiceImpTests.swift`, `MyListTests/ListsViewModelTests.swift` – testy i zaślepki serwisu.
+
+**Oczekiwane zachowanie**
+- Dotknięcie „+” pokazuje alert „Nowa pod-lista” z pustym polem nazwy.
+- „Dodaj” z niepustą nazwą dopisuje pod-listę na koniec paska; „Anuluj” zamyka alert bez zmian.
+- Po powrocie do ekranu list i ponownym otwarciu tej samej listy nowa pod-lista nadal jest widoczna (do zamknięcia aplikacji).
+
+**Testy**
+- `ListsDataServiceImp`: pod-lista dopisana na koniec pod-list wskazanej listy, inne listy bez zmian; nieistniejąca lista rzuca `listNotFound`.
+- `ListDetailViewModel`: „+” pokazuje pusty alert; utworzenie dopisuje pod-listę z przyciętą nazwą w ViewModelu i serwisie; pusta nazwa nic nie robi; błąd serwisu zostawia pod-listy bez zmian.
+
+**Kryteria „gotowe”**
+- [ ] Projekt się buduje bez ostrzeżeń
+- [ ] Testy przechodzą
+- [ ] Nowa pod-lista pojawia się na pasku i zostaje po powrocie do listy
 
 ## Architektura i technologie
 
