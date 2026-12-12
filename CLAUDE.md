@@ -89,6 +89,8 @@
   domyślny, wpisz `spacing: nil` (domyślna wartość – odstęp dobierany automatycznie przez system).
 - `ScrollView` zawsze z jawnym parametrem `showsIndicators` w inicjalizatorze, np.
   `ScrollView(.horizontal, showsIndicators: false)`, zamiast modyfikatora `.scrollIndicators(_:)`.
+- `.padding` zawsze z jawną wartością odstępu, np. `.padding(.trailing, 16)` lub `.padding(16)`, zamiast
+  `.padding(.trailing)` czy `.padding()` z ukrytą wartością domyślną.
 
 ## Asynchroniczność i błędy
 

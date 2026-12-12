@@ -51,13 +51,24 @@ struct ListDetailView: View {
 				ForEach(viewModel.sublists) { sublist in
 					sublistButton(sublist)
 				}
-				CircleAddButton(title: .listDetailAddSublist) {
-					viewModel.addSublistTapped()
-				}
 			}
-			.padding(.horizontal)
+			.padding(.horizontal, 16)
 		}
 		.scrollClipDisabled()	// Cienie przycisków ze szkła nie są przycinane na brzegach paska.
+		// Przycisk przypięty do prawej krawędzi. Wstawka obszaru bezpiecznego dodaje treści przewijania
+		// margines o szerokości przycisku, więc ostatnia pod-lista da się przewinąć spod niego.
+		.safeAreaInset(edge: .trailing, spacing: 0) {
+			addSublistButton
+		}
+	}
+
+	// MARK: - Przycisk dodawania pod-listy
+
+	private var addSublistButton: some View {
+		CircleAddButton(title: .listDetailAddSublist) {
+			viewModel.addSublistTapped()
+		}
+		.padding(.trailing, 16)
 	}
 
 	// MARK: - Przycisk pod-listy
