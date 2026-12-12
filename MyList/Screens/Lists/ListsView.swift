@@ -23,6 +23,7 @@ struct ListsView: View {
 			.safeAreaInset(edge: .bottom) {
 				addListButton
 			}
+			.ignoresSafeArea(.keyboard, edges: .bottom)
 			.navigationTitle(.listsTitle)
 			.navigationDestination(for: ShoppingList.self) { list in
 				ListDetailView(viewModel: viewModel.makeListDetailViewModel(for: list))

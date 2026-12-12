@@ -16,6 +16,7 @@ struct ListDetailView: View {
 				// Pasek pod listą, przypięty do dołu ekranu – widoczny niezależnie od przewinięcia listy
 				sublistsBar
 			}
+			.ignoresSafeArea(.keyboard, edges: .bottom)
 			.navigationTitle(viewModel.list.name)
 			.alert(.newSublistAlertTitle, isPresented: $viewModel.isNewSublistAlertPresented) {
 				newSublistAlertContent
