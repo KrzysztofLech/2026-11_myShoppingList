@@ -10,11 +10,17 @@ nonisolated protocol ListsDataService: Sendable {
 	/// Tworzy nową listę główną o podanej nazwie i dopisuje ją na koniec list głównych.
 	func createList(name: String) async throws -> ShoppingList
 
-	/// Usuwa listę główną razem z jej pod-listami i pozycjami.
+	/// Usuwa listę główną razem z jej sublistami i pozycjami.
 	func deleteList(id: UUID) async throws
 
-	/// Tworzy nową pod-listę o podanej nazwie i dopisuje ją na koniec pod-list wskazanej listy głównej.
+	/// Tworzy nową sublistę o podanej nazwie i dopisuje ją na koniec sublist wskazanej listy głównej.
 	func createSublist(name: String, listID: UUID) async throws -> ShoppingList
+
+	/// Zmienia nazwę sublisty wskazanej listy głównej.
+	func renameSublist(id: UUID, name: String, listID: UUID) async throws
+
+	/// Usuwa sublistę wskazanej listy głównej razem z jej pozycjami.
+	func deleteSublist(id: UUID, listID: UUID) async throws
 }
 
 // MARK: - Implementacja
@@ -54,6 +60,31 @@ actor ListsDataServiceImp: ListsDataService {
 		let sublist = ShoppingList(name: name, createdAt: Date())
 		lists[index].sublists.append(sublist)
 		return sublist
+	}
+
+	func renameSublist(id: UUID, name: String, listID: UUID) async throws {
+		let (listIndex, sublistIndex) = try indices(ofSublist: id, inList: listID)
+		lists[listIndex].sublists[sublistIndex].name = name
+	}
+
+	func deleteSublist(id: UUID, listID: UUID) async throws {
+		let (listIndex, sublistIndex) = try indices(ofSublist: id, inList: listID)
+		lists[listIndex].sublists.remove(at: sublistIndex)
+	}
+
+	// MARK: - Wyszukiwanie
+
+	/// Indeks listy głównej i jej sublisty; rzuca błąd, gdy którejś nie ma.
+	private func indices(ofSublist sublistID: UUID, inList listID: UUID) throws -> (list: Int, sublist: Int) {
+		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
+			throw ListsDataServiceError.listNotFound(id: listID)
+		}
+
+		guard let sublistIndex = lists[listIndex].sublists.firstIndex(where: { $0.id == sublistID }) else {
+			throw ListsDataServiceError.sublistNotFound(id: sublistID)
+		}
+
+		return (listIndex, sublistIndex)
 	}
 
 }

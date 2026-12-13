@@ -2,7 +2,7 @@
 
 ## Kontekst
 
-- MyShoppingList to aplikacja do list zakupów z pod-listami, synchronizacją przez iCloud i współdzieleniem list.
+- MyShoppingList to aplikacja do list zakupów z sublistami, synchronizacją przez iCloud i współdzieleniem list.
 - Źródłem wymagań jest [PLAN.md](PLAN.md): ustalenia, opis ekranów, model danych, etapy i specyfikacje kroków. W razie wątpliwości PLAN.md ma pierwszeństwo przed domysłami.
 
 ## Platforma
@@ -63,6 +63,7 @@
 
 - Nazwy w kodzie (typy, funkcje, zmienne) po angielsku.
 - Komentarze po polsku.
+- Termin „sublista” (nie „pod-lista”), zgodnie z modelem danych (`sublists`).
 - Wszystkie teksty widoczne w UI przez String Catalog (`Localizable.xcstrings`), po polsku i angielsku. Bez tekstów wpisanych na sztywno z pominięciem katalogu. Językiem głównym jest język angielski.
 - Teksty UI dodawane ręcznie w `Localizable.xcstrings` (`"extractionState" : "manual"`) z opisowym kluczem
   `ekran.element`, np. `iCloudAlert.title`. W kodzie tylko stałe generowane przez Xcode

@@ -18,9 +18,63 @@ struct ListDetailView: View {
 			}
 			.ignoresSafeArea(.keyboard, edges: .bottom)
 			.navigationTitle(viewModel.list.name)
-			.alert(.newSublistAlertTitle, isPresented: $viewModel.isNewSublistAlertPresented) {
-				newSublistAlertContent
+			.toolbar {
+				sublistToolbarItems
 			}
+
+			// Create sublist alert
+			.actionAlert(
+				.newSublistAlertTitle,
+				isPresented: $viewModel.isNewSublistAlertPresented,
+				textInput: ActionAlert.TextInput(
+					text: $viewModel.newSublistName,
+					placeholder: .newSublistAlertNamePlaceholder
+				),
+				confirmTitle: .newSublistAlertAdd
+			) {
+				await viewModel.createSublist()
+			}
+
+			// Rename sublist alert
+			.actionAlert(
+				.renameSublistAlertTitle,
+				isPresented: $viewModel.isRenameSublistAlertPresented,
+				textInput: ActionAlert.TextInput(
+					text: $viewModel.renamedSublistName,
+					placeholder: .renameSublistAlertNamePlaceholder
+				),
+				confirmTitle: .renameSublistAlertSave
+			) {
+				await viewModel.renameSublist()
+			}
+
+			// Delete sublist confirmation alert
+			.actionAlert(
+				.deleteSublistAlertTitle(viewModel.selectedSublist?.name ?? ""),
+				isPresented: $viewModel.isDeleteSublistAlertPresented,
+				message: .deleteSublistAlertMessage,
+				confirmTitle: .deleteSublistAlertDelete,
+				confirmRole: .destructive
+			) {
+				await viewModel.confirmDeleteSublist()
+			}
+	}
+
+	// MARK: - Przyciski sublisty w pasku nawigacji
+
+	/// Zmiana nazwy i usuwanie – widoczne tylko, gdy wybrana jest sublista.
+	@ToolbarContentBuilder
+	private var sublistToolbarItems: some ToolbarContent {
+		if viewModel.isSublistSelected {
+			ToolbarItemGroup(placement: .topBarTrailing) {
+				Button(.listDetailRenameSublist, systemImage: "pencil") {
+					viewModel.renameSublistTapped()
+				}
+				Button(.listDetailDeleteSublist, systemImage: "trash", role: .destructive) {
+					viewModel.deleteSublistTapped()
+				}
+			}
+		}
 	}
 
 	// MARK: - Pozycje
@@ -43,7 +97,7 @@ struct ListDetailView: View {
 			.foregroundStyle(item.isChecked ? .secondary : .primary)
 	}
 
-	// MARK: - Pasek pod-list
+	// MARK: - Pasek sublist
 
 	private var sublistsBar: some View {
 		ScrollView(.horizontal, showsIndicators: false) {
@@ -56,13 +110,13 @@ struct ListDetailView: View {
 		}
 		.scrollClipDisabled()	// Cienie przycisków ze szkła nie są przycinane na brzegach paska.
 		// Przycisk przypięty do prawej krawędzi. Wstawka obszaru bezpiecznego dodaje treści przewijania
-		// margines o szerokości przycisku, więc ostatnia pod-lista da się przewinąć spod niego.
+		// margines o szerokości przycisku, więc ostatnia sublista da się przewinąć spod niego.
 		.safeAreaInset(edge: .trailing, spacing: 0) {
 			addSublistButton
 		}
 	}
 
-	// MARK: - Przycisk dodawania pod-listy
+	// MARK: - Przycisk dodawania sublisty
 
 	private var addSublistButton: some View {
 		CircleAddButton(title: .listDetailAddSublist) {
@@ -71,30 +125,15 @@ struct ListDetailView: View {
 		.padding(.trailing, 16)
 	}
 
-	// MARK: - Przycisk pod-listy
+	// MARK: - Przycisk sublisty
 
 	private func sublistButton(_ sublist: ShoppingList) -> some View {
 		Button(sublist.name) {
 			viewModel.sublistTapped(sublist)
 		}
-		// Wybrana pod-lista wyróżniona szkłem w kolorze akcentu.
+		// Wybrana sublista wyróżniona szkłem w kolorze akcentu.
 		.buttonStyle(.glass(viewModel.isSelected(sublist) ? .regular.tint(.accentColor) : .regular))
 		.controlSize(.large)
-	}
-
-	// MARK: - Alert nowej pod-listy
-
-	@ViewBuilder
-	private var newSublistAlertContent: some View {
-		TextField(text: $viewModel.newSublistName) {
-			Text(.newSublistAlertNamePlaceholder)
-		}
-		Button(role: .cancel) {}
-		Button(.newSublistAlertAdd) {
-			Task {
-				await viewModel.createSublist()
-			}
-		}
 	}
 
 }

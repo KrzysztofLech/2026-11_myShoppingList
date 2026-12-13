@@ -1,6 +1,6 @@
 import Foundation
 
-/// Lista zakupów z pozycjami i pod-listami; pod-lista to ten sam typ zagnieżdżony w `sublists`.
+/// Lista zakupów z pozycjami i sublistami; sublista to ten sam typ zagnieżdżony w `sublists`.
 
 nonisolated struct ShoppingList: Identifiable, Hashable, Sendable {
 
@@ -11,7 +11,7 @@ nonisolated struct ShoppingList: Identifiable, Hashable, Sendable {
 	var sortOrder: Double			// Kolejność ręczna, na przyszłość; na razie nieużywana.
 
 	var items: [ShoppingItem]
-	var sublists: [ShoppingList]	// Tylko jeden poziom: pod-lista nie ma własnych pod-list (pilnuje aplikacja).
+	var sublists: [ShoppingList]	// Tylko jeden poziom: sublista nie ma własnych sublist (pilnuje aplikacja).
 
 	init(
 		id: UUID = UUID(),

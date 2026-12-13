@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct ListDetailViewModelTests {
 
-	/// Zaślepka serwisu list, która przy tworzeniu pod-listy zwraca nową pod-listę albo rzuca błąd.
+	/// Zaślepka serwisu list, która przy operacjach na sublistach kończy się sukcesem albo rzuca błąd.
 	private struct ListsDataServiceStub: ListsDataService {
 
 		var error: (any Error)?
@@ -26,6 +26,18 @@ struct ListDetailViewModelTests {
 				throw error
 			}
 			return ShoppingList(name: name, createdAt: Date())
+		}
+
+		func renameSublist(id: UUID, name: String, listID: UUID) async throws {
+			if let error {
+				throw error
+			}
+		}
+
+		func deleteSublist(id: UUID, listID: UUID) async throws {
+			if let error {
+				throw error
+			}
 		}
 
 	}
@@ -89,7 +101,7 @@ struct ListDetailViewModelTests {
 		#expect(viewModel.items.isEmpty)
 	}
 
-	// MARK: - Dodawanie pod-listy
+	// MARK: - Dodawanie sublisty
 
 	@Test func addSublistTappedShowsEmptyNewSublistAlert() {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
@@ -131,6 +143,109 @@ struct ListDetailViewModelTests {
 		await viewModel.createSublist()
 
 		#expect(viewModel.sublists == list.sublists)
+	}
+
+	// MARK: - Zmiana nazwy sublisty
+
+	@Test func renameSublistTappedShowsAlertWithCurrentName() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		let sublist = list.sublists[0]
+		viewModel.sublistTapped(sublist)
+
+		viewModel.renameSublistTapped()
+
+		#expect(viewModel.isRenameSublistAlertPresented)
+		#expect(viewModel.renamedSublistName == sublist.name)
+	}
+
+	@Test func renameSublistTappedWithoutSelectionDoesNothing() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+
+		viewModel.renameSublistTapped()
+
+		#expect(!viewModel.isRenameSublistAlertPresented)
+	}
+
+	@Test func renameSublistSavesTrimmedNameInViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let sublist = list.sublists[0]
+		viewModel.sublistTapped(sublist)
+		viewModel.renamedSublistName = "  Biedronka  "
+
+		await viewModel.renameSublist()
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.selectedSublist?.name == "Biedronka")
+		#expect(viewModel.isSelected(sublist))
+		#expect(serviceList.sublists == viewModel.sublists)
+	}
+
+	@Test func renameSublistWithBlankNameDoesNothing() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.sublistTapped(list.sublists[0])
+		viewModel.renamedSublistName = "   "
+
+		await viewModel.renameSublist()
+
+		#expect(viewModel.sublists == list.sublists)
+	}
+
+	@Test func failedRenamingKeepsSublistName() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.listNotFound(id: list.id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		viewModel.sublistTapped(list.sublists[0])
+		viewModel.renamedSublistName = "Biedronka"
+
+		await viewModel.renameSublist()
+
+		#expect(viewModel.sublists == list.sublists)
+	}
+
+	// MARK: - Usuwanie sublisty
+
+	@Test func deleteSublistTappedShowsConfirmation() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.sublistTapped(list.sublists[0])
+
+		viewModel.deleteSublistTapped()
+
+		#expect(viewModel.isDeleteSublistAlertPresented)
+	}
+
+	@Test func deleteSublistTappedWithoutSelectionDoesNothing() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+
+		viewModel.deleteSublistTapped()
+
+		#expect(!viewModel.isDeleteSublistAlertPresented)
+	}
+
+	@Test func confirmDeleteSublistRemovesItAndShowsMainListItems() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let sublist = list.sublists[0]
+		viewModel.sublistTapped(sublist)
+
+		await viewModel.confirmDeleteSublist()
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.sublists == Array(list.sublists.dropFirst()))
+		#expect(viewModel.selectedSublistID == nil)
+		#expect(viewModel.items == list.items)
+		#expect(serviceList.sublists == viewModel.sublists)
+	}
+
+	@Test func failedDeletingKeepsSublistsAndSelection() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.listNotFound(id: list.id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let sublist = list.sublists[0]
+		viewModel.sublistTapped(sublist)
+
+		await viewModel.confirmDeleteSublist()
+
+		#expect(viewModel.sublists == list.sublists)
+		#expect(viewModel.isSelected(sublist))
 	}
 
 }

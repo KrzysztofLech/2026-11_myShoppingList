@@ -31,17 +31,31 @@ struct ListsView: View {
 			.task {
 				await viewModel.loadLists()
 			}
-			.alert(.newListAlertTitle, isPresented: $viewModel.isNewListAlertPresented) {
-				newListAlertContent
+
+			.actionAlert(
+				.newListAlertTitle,
+				isPresented: $viewModel.isNewListAlertPresented,
+				textInput: ActionAlert.TextInput(
+					text: $viewModel.newListName,
+					placeholder: .newListAlertNamePlaceholder
+				),
+				confirmTitle: .newListAlertAdd
+			) {
+				await viewModel.createList()
+			} onCancel: {
+				viewModel.cancelNewList()
 			}
-			.alert(
-				deleteListAlertTitle,
+
+			.actionAlert(
+				.deleteListAlertTitle(viewModel.listPendingDeletion?.name ?? ""),
 				isPresented: $viewModel.isDeleteListAlertPresented,
-				presenting: viewModel.listPendingDeletion
-			) { _ in
-				deleteListAlertActions
-			} message: { _ in
-				Text(.deleteListAlertMessage)
+				message: .deleteListAlertMessage,
+				confirmTitle: .deleteListAlertDelete,
+				confirmRole: .destructive
+			) {
+				await viewModel.confirmDeleteList()
+			} onCancel: {
+				viewModel.cancelDeleteList()
 			}
 		}
 	}
@@ -75,41 +89,6 @@ struct ListsView: View {
 			viewModel.addListTapped()
 		}
 		.padding(.bottom, 8)
-	}
-
-	// MARK: - Alert nowej listy
-
-	@ViewBuilder
-	private var newListAlertContent: some View {
-		TextField(text: $viewModel.newListName) {
-			Text(.newListAlertNamePlaceholder)
-		}
-		Button(role: .cancel) {
-			viewModel.cancelNewList()
-		}
-		Button(.newListAlertAdd) {
-			Task {
-				await viewModel.createList()
-			}
-		}
-	}
-
-	// MARK: - Alert usuwania listy
-
-	private var deleteListAlertTitle: Text {
-		Text(.deleteListAlertTitle(viewModel.listPendingDeletion?.name ?? ""))
-	}
-
-	@ViewBuilder
-	private var deleteListAlertActions: some View {
-		Button(.deleteListAlertDelete, role: .destructive) {
-			Task {
-				await viewModel.confirmDeleteList()
-			}
-		}
-		Button(role: .cancel) {
-			viewModel.cancelDeleteList()
-		}
 	}
 
 }

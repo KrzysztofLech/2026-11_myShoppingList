@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Okrągły przycisk z ikoną „+” do dodawania nowego elementu (listy, pod-listy).
+/// Okrągły przycisk z ikoną „+” do dodawania nowego elementu (listy, sublisty).
 
 struct CircleAddButton: View {
 

@@ -70,4 +70,53 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
+	@Test func renameSublistChangesOnlyThatSublistName() async throws {
+		let service = ListsDataServiceImp()
+		let parent = ShoppingList.samples[0]
+		let sublist = parent.sublists[0]
+
+		try await service.renameSublist(id: sublist.id, name: "Biedronka", listID: parent.id)
+
+		let lists = try await service.mainLists()
+		#expect(lists[0].sublists[0].name == "Biedronka")
+		#expect(Array(lists[0].sublists.dropFirst()) == Array(parent.sublists.dropFirst()))
+	}
+
+	@Test func deleteSublistRemovesOnlyThatSublist() async throws {
+		let service = ListsDataServiceImp()
+		let parent = ShoppingList.samples[0]
+
+		try await service.deleteSublist(id: parent.sublists[0].id, listID: parent.id)
+
+		let lists = try await service.mainLists()
+		#expect(lists[0].sublists == Array(parent.sublists.dropFirst()))
+		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
+	}
+
+	@Test func deletingMissingSublistThrowsSublistNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.deleteSublist(id: missingID, listID: ShoppingList.samples[0].id)
+		} throws: { error in
+			guard case ListsDataServiceError.sublistNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
+	@Test func renamingSublistInMissingListThrowsListNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.renameSublist(id: UUID(), name: "Biedronka", listID: missingID)
+		} throws: { error in
+			guard case ListsDataServiceError.listNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
 }
