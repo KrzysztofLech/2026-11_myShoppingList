@@ -26,6 +26,12 @@ struct ListsViewModelTests {
 			return ShoppingList(name: name, createdAt: Date())
 		}
 
+		func renameList(id: UUID, name: String) async throws {
+			if let error {
+				throw error
+			}
+		}
+
 		func deleteList(id: UUID) async throws {
 			if let error {
 				throw error
@@ -45,12 +51,13 @@ struct ListsViewModelTests {
 
 	}
 
-	/// Zaślepka serwisu list, której błędy pobierania i usuwania można włączyć w trakcie testu.
+	/// Zaślepka serwisu list, której błędy pobierania, zmiany nazwy i usuwania można włączyć w trakcie testu.
 	private actor ChangingListsDataServiceStub: ListsDataService {
 
 		private let lists: [ShoppingList]
 		private var error: (any Error)?
 		private var deleteError: (any Error)?
+		private var renameError: (any Error)?
 
 		init(lists: [ShoppingList]) {
 			self.lists = lists
@@ -64,6 +71,10 @@ struct ListsViewModelTests {
 			deleteError = error
 		}
 
+		func setRenameError(_ error: any Error) {
+			renameError = error
+		}
+
 		func mainLists() async throws -> [ShoppingList] {
 			if let error {
 				throw error
@@ -73,6 +84,12 @@ struct ListsViewModelTests {
 
 		func createList(name: String) async throws -> ShoppingList {
 			ShoppingList(name: name, createdAt: Date())
+		}
+
+		func renameList(id: UUID, name: String) async throws {
+			if let renameError {
+				throw renameError
+			}
 		}
 
 		func deleteList(id: UUID) async throws {
@@ -167,6 +184,72 @@ struct ListsViewModelTests {
 		await viewModel.createList()
 
 		#expect(viewModel.lists.isEmpty)
+	}
+
+	@Test func renameListTappedShowsAlertWithCurrentName() {
+		let viewModel = ListsViewModel(listsDataService: ListsDataServiceStub())
+		let list = ShoppingList.samples[0]
+
+		viewModel.renameListTapped(list)
+
+		#expect(viewModel.isRenameListAlertPresented)
+		#expect(viewModel.renamedListName == list.name)
+		#expect(viewModel.listPendingRename == list)
+	}
+
+	@Test func renameListSavesTrimmedNameInViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		viewModel.renameListTapped(ShoppingList.samples[0])
+		viewModel.renamedListName = "  Warzywniak "
+		await viewModel.renameList()
+
+		#expect(viewModel.lists[0].name == "Warzywniak")
+		#expect(try await service.mainLists() == viewModel.lists)
+		#expect(viewModel.listPendingRename == nil)
+	}
+
+	@Test func renameListWithBlankNameDoesNothing() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		viewModel.renameListTapped(ShoppingList.samples[0])
+		viewModel.renamedListName = "   "
+		await viewModel.renameList()
+
+		#expect(viewModel.lists == ShoppingList.samples)
+		#expect(try await service.mainLists() == ShoppingList.samples)
+	}
+
+	@Test func cancelRenameListKeepsName() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		viewModel.renameListTapped(ShoppingList.samples[0])
+		viewModel.renamedListName = "Warzywniak"
+		viewModel.cancelRenameList()
+		await viewModel.renameList()
+
+		#expect(viewModel.lists == ShoppingList.samples)
+		#expect(try await service.mainLists() == ShoppingList.samples)
+		#expect(viewModel.listPendingRename == nil)
+	}
+
+	@Test func failedRenamingKeepsListName() async {
+		let service = ChangingListsDataServiceStub(lists: ShoppingList.samples)
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+
+		await service.setRenameError(CancellationError())
+		viewModel.renameListTapped(ShoppingList.samples[0])
+		viewModel.renamedListName = "Warzywniak"
+		await viewModel.renameList()
+
+		#expect(viewModel.lists == ShoppingList.samples)
 	}
 
 	@Test func deleteListTappedAsksForConfirmation() async {

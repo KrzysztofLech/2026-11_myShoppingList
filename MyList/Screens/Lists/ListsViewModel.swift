@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Stan ekranu list: listy główne, popup dodawania nowej listy i potwierdzenie usunięcia listy.
+/// Stan ekranu list: listy główne, popupy dodawania i zmiany nazwy listy oraz potwierdzenie usunięcia listy.
 
 @MainActor
 @Observable
@@ -21,6 +21,15 @@ final class ListsViewModel {
 	/// Lista czekająca na potwierdzenie usunięcia.
 	private(set) var listPendingDeletion: ShoppingList?
 
+	/// Czy pokazać popup z polem na nową nazwę listy.
+	var isRenameListAlertPresented = false
+
+	/// Nazwa edytowana w popupie zmiany nazwy listy.
+	var renamedListName = ""
+
+	/// Lista, której nazwa jest zmieniana.
+	private(set) var listPendingRename: ShoppingList?
+
 	private let listsDataService: any ListsDataService
 
 	init(listsDataService: any ListsDataService) {
@@ -36,6 +45,41 @@ final class ListsViewModel {
 		} catch {
 			AppLogger.error("Loading lists failed: \(error)")
 		}
+	}
+
+	// MARK: - Zmiana nazwy listy
+
+	/// Użytkownik wybrał 'Zmień nazwę' w wierszu listy: zapamiętuje listę i pokazuje popup z jej aktualną nazwą.
+	func renameListTapped(_ list: ShoppingList) {
+		listPendingRename = list
+		renamedListName = list.name
+		isRenameListAlertPresented = true
+	}
+
+	/// Użytkownik zatwierdził popup zmiany nazwy. Nazwa bez spacji na brzegach; pusta lub niezmieniona
+	/// nazwa jest pomijana. Przy błędzie serwisu nazwa się nie zmienia.
+	func renameList() async {
+		let name = renamedListName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+		guard let list = listPendingRename else { return }
+
+		listPendingRename = nil
+
+		guard !name.isEmpty, name != list.name else { return }
+
+		do {
+			try await listsDataService.renameList(id: list.id, name: name)
+			guard let index = lists.firstIndex(where: { $0.id == list.id }) else { return }
+
+			lists[index].name = name
+		} catch {
+			AppLogger.error("Renaming list failed: \(error)")
+		}
+	}
+
+	/// Użytkownik anulował zmianę nazwy listy.
+	func cancelRenameList() {
+		listPendingRename = nil
 	}
 
 	// MARK: - Usuwanie listy

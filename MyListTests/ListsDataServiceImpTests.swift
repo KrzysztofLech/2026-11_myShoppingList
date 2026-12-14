@@ -23,6 +23,30 @@ struct ListsDataServiceImpTests {
 		#expect(lists == ShoppingList.samples + [created])
 	}
 
+	@Test func renameListChangesOnlyThatListName() async throws {
+		let service = ListsDataServiceImp()
+
+		try await service.renameList(id: ShoppingList.samples[0].id, name: "Warzywniak")
+
+		let lists = try await service.mainLists()
+		#expect(lists[0].name == "Warzywniak")
+		#expect(lists[0].sublists == ShoppingList.samples[0].sublists)
+		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
+	}
+
+	@Test func renamingMissingListThrowsListNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.renameList(id: missingID, name: "Warzywniak")
+		} throws: { error in
+			guard case ListsDataServiceError.listNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
 	@Test func deleteListRemovesOnlyThatList() async throws {
 		let service = ListsDataServiceImp()
 

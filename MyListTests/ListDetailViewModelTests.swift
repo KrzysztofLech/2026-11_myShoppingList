@@ -19,6 +19,8 @@ struct ListDetailViewModelTests {
 			ShoppingList(name: name, createdAt: Date())
 		}
 
+		func renameList(id: UUID, name: String) async throws {}
+
 		func deleteList(id: UUID) async throws {}
 
 		func createSublist(name: String, listID: UUID) async throws -> ShoppingList {

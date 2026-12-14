@@ -10,6 +10,9 @@ nonisolated protocol ListsDataService: Sendable {
 	/// Tworzy nową listę główną o podanej nazwie i dopisuje ją na koniec list głównych.
 	func createList(name: String) async throws -> ShoppingList
 
+	/// Zmienia nazwę listy głównej.
+	func renameList(id: UUID, name: String) async throws
+
 	/// Usuwa listę główną razem z jej sublistami i pozycjami.
 	func deleteList(id: UUID) async throws
 
@@ -42,6 +45,14 @@ actor ListsDataServiceImp: ListsDataService {
 		let list = ShoppingList(name: name, createdAt: Date())
 		lists.append(list)
 		return list
+	}
+
+	func renameList(id: UUID, name: String) async throws {
+		guard let index = lists.firstIndex(where: { $0.id == id }) else {
+			throw ListsDataServiceError.listNotFound(id: id)
+		}
+
+		lists[index].name = name
 	}
 
 	func deleteList(id: UUID) async throws {

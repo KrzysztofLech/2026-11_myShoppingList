@@ -47,6 +47,20 @@ struct ListsView: View {
 			}
 
 			.actionAlert(
+				.renameListAlertTitle,
+				isPresented: $viewModel.isRenameListAlertPresented,
+				textInput: ActionAlert.TextInput(
+					text: $viewModel.renamedListName,
+					placeholder: .renameListAlertNamePlaceholder
+				),
+				confirmTitle: .renameListAlertSave
+			) {
+				await viewModel.renameList()
+			} onCancel: {
+				viewModel.cancelRenameList()
+			}
+
+			.actionAlert(
 				.deleteListAlertTitle(viewModel.listPendingDeletion?.name ?? ""),
 				isPresented: $viewModel.isDeleteListAlertPresented,
 				message: .deleteListAlertMessage,
@@ -66,10 +80,19 @@ struct ListsView: View {
 		NavigationLink(list.name, value: list)
 			.swipeActions {
 				deleteListButton(list)
+				renameListButton(list)
 			}
 			// Przycisk przesunięcia chowa się po dotknięciu, więc wiersz czekający na potwierdzenie
 			// usunięcia jest wyróżniony, dopóki alert jest widoczny.
 			.listRowBackground(viewModel.listPendingDeletion?.id == list.id ? Color.red.opacity(0.2) : nil)
+	}
+
+	// MARK: - Przycisk zmiany nazwy listy
+
+	private func renameListButton(_ list: ShoppingList) -> some View {
+		Button(.listsRename, systemImage: "pencil") {
+			viewModel.renameListTapped(list)
+		}
 	}
 
 	// MARK: - Przycisk usuwania listy
