@@ -143,4 +143,57 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
+	@Test func createItemAppendsItemToMainListOnly() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+
+		let created = try await service.createItem(name: "Ser", listID: list.id, sublistID: nil)
+
+		let lists = try await service.mainLists()
+		#expect(created.name == "Ser")
+		#expect(!created.isChecked)
+		#expect(lists[0].items == list.items + [created])
+		#expect(lists[0].sublists == list.sublists)
+		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
+	}
+
+	@Test func createItemAppendsItemToSublistOnly() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+		let sublist = list.sublists[0]
+
+		let created = try await service.createItem(name: "Ser", listID: list.id, sublistID: sublist.id)
+
+		let lists = try await service.mainLists()
+		#expect(lists[0].items == list.items)
+		#expect(lists[0].sublists[0].items == sublist.items + [created])
+		#expect(Array(lists[0].sublists.dropFirst()) == Array(list.sublists.dropFirst()))
+	}
+
+	@Test func creatingItemInMissingListThrowsListNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.createItem(name: "Ser", listID: missingID, sublistID: nil)
+		} throws: { error in
+			guard case ListsDataServiceError.listNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
+	@Test func creatingItemInMissingSublistThrowsSublistNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.createItem(name: "Ser", listID: ShoppingList.samples[0].id, sublistID: missingID)
+		} throws: { error in
+			guard case ListsDataServiceError.sublistNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
 }

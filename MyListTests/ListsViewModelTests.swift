@@ -49,6 +49,10 @@ struct ListsViewModelTests {
 
 		func deleteSublist(id: UUID, listID: UUID) async throws {}
 
+		func createItem(name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+			ShoppingItem(name: name, createdAt: Date(), updatedAt: Date())
+		}
+
 	}
 
 	/// Zaślepka serwisu list, której błędy pobierania, zmiany nazwy i usuwania można włączyć w trakcie testu.
@@ -105,6 +109,10 @@ struct ListsViewModelTests {
 		func renameSublist(id: UUID, name: String, listID: UUID) async throws {}
 
 		func deleteSublist(id: UUID, listID: UUID) async throws {}
+
+		func createItem(name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+			ShoppingItem(name: name, createdAt: Date(), updatedAt: Date())
+		}
 
 	}
 

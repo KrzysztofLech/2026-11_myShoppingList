@@ -41,6 +41,22 @@ final class ListDetailViewModel {
 	/// Czy pokazać alert z potwierdzeniem usunięcia wybranej sublisty.
 	var isDeleteSublistAlertPresented = false
 
+	/// Nazwa nowej pozycji wpisywana w polu na dole ekranu.
+	var newItemName = ""
+
+	/// Identyfikator ostatnio dodanej pozycji – widok przewija do niej listę.
+	private(set) var lastAddedItemID: UUID?
+
+	/// Nazwa listy, do której trafi nowa pozycja: wybranej sublisty albo listy głównej.
+	var newItemTargetName: String {
+		selectedSublist?.name ?? list.name
+	}
+
+	/// Czy wpisana nazwa pozwala dodać pozycję (niepusta po obcięciu spacji).
+	var canAddItem: Bool {
+		!newItemName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+	}
+
 	private let listsDataService: any ListsDataService
 
 	init(list: ShoppingList, listsDataService: any ListsDataService) {
@@ -131,6 +147,39 @@ final class ListDetailViewModel {
 			list.sublists.append(sublist)
 		} catch {
 			AppLogger.error("Creating sublist failed: \(error)")
+		}
+	}
+
+	// MARK: - Dodawanie pozycji
+
+	/// Pole nowej pozycji straciło fokus (klawiatura schowana) – wpisany, niedodany tekst jest porzucany.
+	func newItemFieldDismissed() {
+		newItemName = ""
+	}
+
+	/// Dodaje pozycję z pola na dole ekranu do wybranej sublisty albo listy głównej. Nazwa bez spacji
+	/// na brzegach; pusta nazwa jest pomijana. Po sukcesie pole jest czyszczone, przy błędzie serwisu
+	/// pozycje się nie zmieniają, a wpisany tekst zostaje w polu.
+	func addItem() async {
+		let name = newItemName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+		guard !name.isEmpty else { return }
+
+		// Cel zapamiętany przed wywołaniem serwisu – wybór sublisty może się zmienić w trakcie.
+		let sublistID = selectedSublistID
+		do {
+			let item = try await listsDataService.createItem(name: name, listID: list.id, sublistID: sublistID)
+			newItemName = ""
+			if let sublistID {
+				guard let index = list.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
+
+				list.sublists[index].items.append(item)
+			} else {
+				list.items.append(item)
+			}
+			lastAddedItemID = item.id
+		} catch {
+			AppLogger.error("Creating item failed: \(error)")
 		}
 	}
 

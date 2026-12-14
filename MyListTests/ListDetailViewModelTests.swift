@@ -42,6 +42,13 @@ struct ListDetailViewModelTests {
 			}
 		}
 
+		func createItem(name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+			if let error {
+				throw error
+			}
+			return ShoppingItem(name: name, createdAt: Date(), updatedAt: Date())
+		}
+
 	}
 
 	private let list = ShoppingList.samples[0]
@@ -248,6 +255,93 @@ struct ListDetailViewModelTests {
 
 		#expect(viewModel.sublists == list.sublists)
 		#expect(viewModel.isSelected(sublist))
+	}
+
+	// MARK: - Dodawanie pozycji
+
+	@Test func newItemTargetIsMainListOrSelectedSublist() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		let sublist = list.sublists[0]
+
+		#expect(viewModel.newItemTargetName == list.name)
+
+		viewModel.sublistTapped(sublist)
+
+		#expect(viewModel.newItemTargetName == sublist.name)
+	}
+
+	@Test func canAddItemOnlyWithNonBlankName() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+
+		#expect(!viewModel.canAddItem)
+
+		viewModel.newItemName = "   "
+		#expect(!viewModel.canAddItem)
+
+		viewModel.newItemName = " Ser "
+		#expect(viewModel.canAddItem)
+	}
+
+	@Test func addItemAppendsTrimmedItemToMainListAndClearsField() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		viewModel.newItemName = "  Ser  "
+
+		await viewModel.addItem()
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items.count == list.items.count + 1)
+		#expect(viewModel.items.last?.name == "Ser")
+		#expect(viewModel.newItemName.isEmpty)
+		#expect(serviceList.items == viewModel.items)
+		#expect(viewModel.lastAddedItemID == viewModel.items.last?.id)
+	}
+
+	@Test func addItemAppendsItemToSelectedSublistOnly() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let sublist = list.sublists[0]
+		viewModel.sublistTapped(sublist)
+		viewModel.newItemName = "Ser"
+
+		await viewModel.addItem()
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items.count == sublist.items.count + 1)
+		#expect(viewModel.items.last?.name == "Ser")
+		#expect(viewModel.list.items == list.items)
+		#expect(serviceList.sublists == viewModel.sublists)
+	}
+
+	@Test func addItemWithBlankNameDoesNothing() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.newItemName = "   "
+
+		await viewModel.addItem()
+
+		#expect(viewModel.items == list.items)
+	}
+
+	@Test func failedAddingKeepsItemsAndTypedName() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.listNotFound(id: list.id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		viewModel.newItemName = "Ser"
+
+		await viewModel.addItem()
+
+		#expect(viewModel.items == list.items)
+		#expect(viewModel.newItemName == "Ser")
+		#expect(viewModel.lastAddedItemID == nil)
+	}
+
+	@Test func dismissingNewItemFieldClearsTypedName() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.newItemName = "Ser"
+
+		viewModel.newItemFieldDismissed()
+
+		#expect(viewModel.newItemName.isEmpty)
+		#expect(viewModel.items == list.items)
 	}
 
 }

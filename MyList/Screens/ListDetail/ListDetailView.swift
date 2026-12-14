@@ -5,6 +5,7 @@ import SwiftUI
 struct ListDetailView: View {
 
 	@State private var viewModel: ListDetailViewModel
+	@FocusState private var isNewItemFieldFocused: Bool
 
 	init(viewModel: ListDetailViewModel) {
 		self.viewModel = viewModel
@@ -12,14 +13,28 @@ struct ListDetailView: View {
 
 	var body: some View {
 		itemsContent
+			.navigationTitle(viewModel.list.name)
+			.toolbar {
+				sublistToolbarItems
+			}
+
+			// Dotknięcie obszaru pozycji (także pustego) chowa klawiaturę.
+			// Gest równoczesny, więc nie blokuje dotknięć wierszy listy.
+			.contentShape(.rect)
+			.simultaneousGesture(
+				TapGesture().onEnded {
+					isNewItemFieldFocused = false
+				}
+			)
+
 			.safeAreaInset(edge: .top) {
 				// Pasek nad listą, przypięty pod paskiem nawigacji – widoczny niezależnie od przewinięcia listy
 				sublistsBar
 			}
-			.ignoresSafeArea(.keyboard, edges: .bottom)
-			.navigationTitle(viewModel.list.name)
-			.toolbar {
-				sublistToolbarItems
+
+			.safeAreaInset(edge: .bottom) {
+				// Pole nowej pozycji przypięte do dołu ekranu; przy otwartej klawiaturze podjeżdża nad nią.
+				newItemBar
 			}
 
 			// Create sublist alert
@@ -84,8 +99,21 @@ struct ListDetailView: View {
 		if viewModel.items.isEmpty {
 			EmptyListPlaceholder()
 		} else {
-			List(viewModel.items) { item in
-				itemRow(item)
+			ScrollViewReader { proxy in
+				List(viewModel.items) { item in
+					itemRow(item)
+				}
+				// Przewinięcie listy palcem chowa klawiaturę.
+				.scrollDismissesKeyboard(.interactively)
+				
+				// Nowa pozycja przewinięta na dół widocznego obszaru – tuż nad polem i klawiaturą.
+				.onChange(of: viewModel.lastAddedItemID) { _, itemID in
+					guard let itemID else { return }
+
+					withAnimation {
+						proxy.scrollTo(itemID, anchor: .bottom)
+					}
+				}
 			}
 		}
 	}
@@ -123,6 +151,64 @@ struct ListDetailView: View {
 			viewModel.addSublistTapped()
 		}
 		.padding(.trailing, 16)
+	}
+
+	// MARK: - Pole nowej pozycji
+
+	private var newItemBar: some View {
+		HStack(spacing: 8) {
+			newItemField
+			CircleAddButton(title: .listDetailAddItem) {
+				addItem()
+			}
+			.disabled(!viewModel.canAddItem)
+		}
+		.padding(.horizontal, 16)
+		.padding(.bottom, 8)
+	}
+
+	/// Podpowiedź w pustym polu wskazuje, gdzie trafi pozycja: do wybranej sublisty albo listy głównej.
+	/// Pole pionowe (`axis: .vertical`), bo zwykłe pole po Return na chwilę oddaje fokus: klawiatura znika
+	/// i przewinięcie do nowej pozycji liczy się bez niej. Pole pionowe zamiast tego wstawia znak nowej
+	/// linii – jest on usuwany i traktowany jak zatwierdzenie, a klawiatura zostaje na miejscu.
+	private var newItemField: some View {
+		TextField(text: $viewModel.newItemName, axis: .vertical) {
+			Text(.listDetailNewItemPlaceholder(viewModel.newItemTargetName))
+		}
+		.lineLimit(1...3)
+		.focused($isNewItemFieldFocused)
+		.onChange(of: viewModel.newItemName) { _, name in
+			guard name.contains(where: \.isNewline) else { return }
+
+			viewModel.newItemName = name.filter { !$0.isNewline }
+			addItem()
+		}
+		// Schowanie klawiatury (dotknięcie listy, przewinięcie, Return przy pustym polu) czyści pole.
+		.onChange(of: isNewItemFieldFocused) { _, isFocused in
+			guard !isFocused else { return }
+
+			// Animacja razem z chowaniem klawiatury – pole płynnie zmniejsza się do jednej linii.
+			withAnimation {
+				viewModel.newItemFieldDismissed()
+			}
+		}
+		.padding(.horizontal, 20)
+		.padding(.vertical, 14)
+		.glassEffect(.regular.interactive(), in: .capsule)
+	}
+
+	/// Dodaje pozycję i zostawia klawiaturę otwartą, żeby od razu wpisać następną.
+	/// Przy pustym polu (Return bez wpisanego tekstu) chowa klawiaturę.
+	private func addItem() {
+		guard viewModel.canAddItem else {
+			isNewItemFieldFocused = false
+			return
+		}
+
+		Task {
+			await viewModel.addItem()
+		}
+		isNewItemFieldFocused = true
 	}
 
 	// MARK: - Przycisk sublisty
