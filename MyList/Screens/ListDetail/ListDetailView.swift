@@ -12,8 +12,8 @@ struct ListDetailView: View {
 
 	var body: some View {
 		itemsContent
-			.safeAreaInset(edge: .bottom) {
-				// Pasek pod listą, przypięty do dołu ekranu – widoczny niezależnie od przewinięcia listy
+			.safeAreaInset(edge: .top) {
+				// Pasek nad listą, przypięty pod paskiem nawigacji – widoczny niezależnie od przewinięcia listy
 				sublistsBar
 			}
 			.ignoresSafeArea(.keyboard, edges: .bottom)
