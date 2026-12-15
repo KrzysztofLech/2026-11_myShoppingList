@@ -17,6 +17,7 @@ struct ListDetailView: View {
 	var body: some View {
 		itemsContent
 			.navigationTitle(viewModel.list.name)
+			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				sublistToolbarItems
 			}
@@ -30,15 +31,21 @@ struct ListDetailView: View {
 				}
 			)
 
-			.safeAreaInset(edge: .top) {
-				// Pasek nad listą, przypięty pod paskiem nawigacji – widoczny niezależnie od przewinięcia listy
+			.safeAreaBar(edge: .top) {
+				// Pasek nad listą, przypięty pod paskiem nawigacji – widoczny niezależnie od przewinięcia listy.
+				// Pasek bezpiecznego obszaru (zamiast zwykłej wstawki) przedłuża pod sobą rozmyty efekt krawędzi
+				// przewijania z paska nawigacji, więc przewijane pozycje rozmywają się także pod sublistami.
 				sublistsBar
 			}
 
-			.safeAreaInset(edge: .bottom) {
+			.safeAreaBar(edge: .bottom) {
 				// Pole nowej pozycji przypięte do dołu ekranu; przy otwartej klawiaturze podjeżdża nad nią.
+				// Pasek bezpiecznego obszaru przedłuża pod polem rozmyty efekt krawędzi przewijania.
 				newItemBar
 			}
+			// Wyraźne rozmyte tło pod paskami (nawigacji z sublistami i polem nowej pozycji) zamiast ledwo
+			// widocznego, domyślnego wygaszania przewijanych pozycji.
+			.scrollEdgeEffectStyle(.hard, for: [.top, .bottom])
 
 			// Create sublist alert
 			.actionAlert(
@@ -106,6 +113,8 @@ struct ListDetailView: View {
 				List(viewModel.items) { item in
 					itemRow(item)
 				}
+				// Mniejszy górny margines listy – pierwsza pozycja bliżej paska sublist.
+				.contentMargins(.vertical, 8, for: .scrollContent)
 				// Przewinięcie listy palcem chowa klawiaturę – poza edycją pozycji. Klawiatura wysuwa się,
 				// gdy palec wciąż trzyma pozycję; przy pozycjach z dołu listy wysuwa się pod nim, a najmniejszy
 				// ruch palca chowałby ją interaktywnie i przerywał edycję.
@@ -193,12 +202,11 @@ struct ListDetailView: View {
 			}
 			.padding(.horizontal, 16)
 		}
-		.scrollClipDisabled()	// Cienie przycisków ze szkła nie są przycinane na brzegach paska.
-		// Przycisk przypięty do prawej krawędzi. Wstawka obszaru bezpiecznego dodaje treści przewijania
-		// margines o szerokości przycisku, więc ostatnia sublista da się przewinąć spod niego.
+		.scrollClipDisabled()
 		.safeAreaInset(edge: .trailing, spacing: 0) {
 			addSublistButton
 		}
+		.padding(.bottom, 8)
 	}
 
 	// MARK: - Przycisk dodawania sublisty
@@ -217,8 +225,7 @@ struct ListDetailView: View {
 			newItemField
 			submitItemButton
 		}
-		.padding(.horizontal, 16)
-		.padding(.bottom, 8)
+		.padding(EdgeInsets(top: 8, leading: 16, bottom: -8, trailing: 16))
 	}
 
 	/// W trybie edycji „+” zamienia się w przycisk zapisu.
