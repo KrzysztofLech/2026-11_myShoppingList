@@ -222,6 +222,23 @@
         }
       }
     },
+    "listDetail.checkItem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odhacz"
+          }
+        }
+      }
+    },
     "listDetail.deleteSublist" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -320,6 +337,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapisz pozycję"
+          }
+        }
+      }
+    },
+    "listDetail.uncheckItem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uncheck"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cofnij odhaczenie"
           }
         }
       }

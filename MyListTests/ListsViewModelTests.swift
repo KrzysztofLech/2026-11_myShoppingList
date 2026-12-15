@@ -57,6 +57,10 @@ struct ListsViewModelTests {
 			ShoppingItem(id: id, name: name, createdAt: Date(), updatedAt: Date())
 		}
 
+		func setItemChecked(_ isChecked: Bool, id: UUID, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+			ShoppingItem(id: id, name: "", createdAt: Date(), updatedAt: Date(), isChecked: isChecked)
+		}
+
 	}
 
 	/// Zaślepka serwisu list, której błędy pobierania, zmiany nazwy i usuwania można włączyć w trakcie testu.
@@ -120,6 +124,10 @@ struct ListsViewModelTests {
 
 		func renameItem(id: UUID, name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
 			ShoppingItem(id: id, name: name, createdAt: Date(), updatedAt: Date())
+		}
+
+		func setItemChecked(_ isChecked: Bool, id: UUID, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+			ShoppingItem(id: id, name: "", createdAt: Date(), updatedAt: Date(), isChecked: isChecked)
 		}
 
 	}

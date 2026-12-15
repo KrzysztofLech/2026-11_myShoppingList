@@ -245,6 +245,30 @@ final class ListDetailViewModel {
 		}
 	}
 
+	// MARK: - Odhaczanie pozycji
+
+	/// Użytkownik przesunął pozycję w prawo: odhacza ją albo cofa odhaczenie.
+	/// Przy błędzie serwisu stan pozycji się nie zmienia.
+	func itemSwipedRight(_ item: ShoppingItem) async {
+		guard items.contains(where: { $0.id == item.id }) else { return }
+
+		// Miejsce pozycji zapamiętane przed wywołaniem serwisu – wybór sublisty może się zmienić w trakcie.
+		let sublistID = selectedSublistID
+		do {
+			let checkedItem = try await listsDataService.setItemChecked(
+				!item.isChecked,
+				id: item.id,
+				listID: list.id,
+				sublistID: sublistID
+			)
+			replace(checkedItem, sublistID: sublistID)
+		} catch {
+			AppLogger.error("Changing item checked state failed: \(error)")
+		}
+	}
+
+	// MARK: - Pomocnicze
+
 	/// Kończy tryb edycji i czyści pole.
 	private func cancelItemEditing() {
 		editingItemID = nil

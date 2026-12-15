@@ -56,6 +56,13 @@ struct ListDetailViewModelTests {
 			return ShoppingItem(id: id, name: name, createdAt: Date(), updatedAt: Date())
 		}
 
+		func setItemChecked(_ isChecked: Bool, id: UUID, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+			if let error {
+				throw error
+			}
+			return ShoppingItem(id: id, name: "", createdAt: Date(), updatedAt: Date(), isChecked: isChecked)
+		}
+
 	}
 
 	private let list = ShoppingList.samples[0]
@@ -472,6 +479,67 @@ struct ListDetailViewModelTests {
 
 		#expect(viewModel.items.count == list.items.count + 1)
 		#expect(viewModel.items.last?.name == "Ser")
+	}
+
+
+	// MARK: - Odhaczanie pozycji
+
+	@Test func swipingUncheckedMainListItemChecksItInViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let item = try #require(list.items.first { !$0.isChecked })
+
+		await viewModel.itemSwipedRight(item)
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		let checkedItem = try #require(viewModel.items.first { $0.id == item.id })
+		#expect(checkedItem.isChecked)
+		#expect(checkedItem.checkedAt != nil)
+		#expect(serviceList.items == viewModel.items)
+	}
+
+	@Test func swipingCheckedItemUnchecksIt() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let item = try #require(list.items.first { $0.isChecked })
+
+		await viewModel.itemSwipedRight(item)
+
+		let uncheckedItem = try #require(viewModel.items.first { $0.id == item.id })
+		#expect(!uncheckedItem.isChecked)
+		#expect(uncheckedItem.checkedAt == nil)
+	}
+
+	@Test func swipingSublistItemChangesOnlySelectedSublist() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let sublist = list.sublists[0]
+		let item = sublist.items[0]
+		viewModel.sublistTapped(sublist)
+
+		await viewModel.itemSwipedRight(item)
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items[0].isChecked == !item.isChecked)
+		#expect(viewModel.list.items == list.items)
+		#expect(serviceList.sublists == viewModel.sublists)
+	}
+
+	@Test func swipingItemNotShownDoesNothing() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+
+		await viewModel.itemSwipedRight(ShoppingItem(name: "Obca", createdAt: Date(), updatedAt: Date()))
+
+		#expect(viewModel.list == list)
+	}
+
+	@Test func failedCheckingKeepsItems() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.itemNotFound(id: list.items[0].id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+
+		await viewModel.itemSwipedRight(list.items[0])
+
+		#expect(viewModel.items == list.items)
 	}
 
 }

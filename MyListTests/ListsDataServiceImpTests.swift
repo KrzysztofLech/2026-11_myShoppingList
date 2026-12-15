@@ -254,4 +254,68 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
+
+	// MARK: - Odhaczanie pozycji
+
+	@Test func setItemCheckedChecksMainListItemOnly() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+		let item = try #require(list.items.first { !$0.isChecked })
+
+		let checked = try await service.setItemChecked(true, id: item.id, listID: list.id, sublistID: nil)
+
+		let lists = try await service.mainLists()
+		#expect(checked.id == item.id)
+		#expect(checked.isChecked)
+		#expect(checked.checkedAt != nil)
+		#expect(checked.updatedAt >= item.updatedAt)
+		#expect(lists[0].items == list.items.map { $0.id == item.id ? checked : $0 })
+		#expect(lists[0].sublists == list.sublists)
+		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
+	}
+
+	@Test func setItemUncheckedClearsCheckedDate() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+		let item = try #require(list.items.first { $0.isChecked })
+
+		let unchecked = try await service.setItemChecked(false, id: item.id, listID: list.id, sublistID: nil)
+
+		#expect(!unchecked.isChecked)
+		#expect(unchecked.checkedAt == nil)
+		#expect(unchecked.checkedBy == nil)
+	}
+
+	@Test func setItemCheckedChangesSublistItemOnly() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+		let sublist = list.sublists[0]
+		let item = sublist.items[0]
+
+		let changed = try await service.setItemChecked(
+			!item.isChecked,
+			id: item.id,
+			listID: list.id,
+			sublistID: sublist.id
+		)
+
+		let lists = try await service.mainLists()
+		#expect(lists[0].items == list.items)
+		#expect(lists[0].sublists[0].items == [changed] + Array(sublist.items.dropFirst()))
+		#expect(Array(lists[0].sublists.dropFirst()) == Array(list.sublists.dropFirst()))
+	}
+
+	@Test func checkingMissingItemThrowsItemNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.setItemChecked(true, id: missingID, listID: ShoppingList.samples[0].id, sublistID: nil)
+		} throws: { error in
+			guard case ListsDataServiceError.itemNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
 }

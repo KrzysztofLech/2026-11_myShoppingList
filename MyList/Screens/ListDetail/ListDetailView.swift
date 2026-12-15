@@ -182,6 +182,25 @@ struct ListDetailView: View {
 				editItem(item)
 			}
 			.listRowBackground(viewModel.isEditing(item) ? Color.accentColor.opacity(0.2) : nil)
+			// Przesunięcie w prawo odhacza pozycję albo cofa odhaczenie; pełne przesunięcie od razu wykonuje akcję.
+			.swipeActions(edge: .leading, allowsFullSwipe: true) {
+				checkItemButton(item)
+			}
+	}
+
+	// MARK: - Przycisk odhaczania pozycji
+
+	/// Odhaczona pozycja dostaje przycisk cofnięcia odhaczenia, nieodhaczona – przycisk odhaczenia.
+	private func checkItemButton(_ item: ShoppingItem) -> some View {
+		Button(
+			item.isChecked ? .listDetailUncheckItem : .listDetailCheckItem,
+			systemImage: item.isChecked ? "arrow.uturn.backward" : "checkmark"
+		) {
+			Task {
+				await viewModel.itemSwipedRight(item)
+			}
+		}
+		.tint(item.isChecked ? .gray : .green)
 	}
 
 	private func editItem(_ item: ShoppingItem) {

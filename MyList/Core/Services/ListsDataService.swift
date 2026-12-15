@@ -32,6 +32,10 @@ nonisolated protocol ListsDataService: Sendable {
 	/// Zmienia nazwę pozycji listy głównej albo – gdy podano `sublistID` – pozycji jej sublisty.
 	/// Zwraca zmienioną pozycję (z nową nazwą i datą zmiany).
 	func renameItem(id: UUID, name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem
+
+	/// Odhacza pozycję listy głównej albo – gdy podano `sublistID` – pozycję jej sublisty, lub cofa
+	/// odhaczenie. Zwraca zmienioną pozycję (ze stanem i datą odhaczenia oraz datą zmiany).
+	func setItemChecked(_ isChecked: Bool, id: UUID, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem
 }
 
 // MARK: - Implementacja
@@ -121,13 +125,46 @@ actor ListsDataServiceImp: ListsDataService {
 		return try rename(item: id, in: &lists[listIndex].items, to: name)
 	}
 
+	func setItemChecked(_ isChecked: Bool, id: UUID, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+		if let sublistID {
+			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
+			return try setChecked(isChecked, item: id, in: &lists[listIndex].sublists[sublistIndex].items)
+		}
+
+		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
+			throw ListsDataServiceError.listNotFound(id: listID)
+		}
+
+		return try setChecked(isChecked, item: id, in: &lists[listIndex].items)
+	}
+
 	/// Zmienia nazwę i datę zmiany pozycji w podanej tablicy; rzuca błąd, gdy pozycji nie ma.
 	private func rename(item id: UUID, in items: inout [ShoppingItem], to name: String) throws -> ShoppingItem {
+		try update(item: id, in: &items) {
+			$0.name = name
+		}
+	}
+
+	/// Odhacza pozycję w podanej tablicy (z datą odhaczenia) albo cofa odhaczenie; rzuca błąd, gdy pozycji nie ma.
+	private func setChecked(_ isChecked: Bool, item id: UUID, in items: inout [ShoppingItem]) throws -> ShoppingItem {
+		try update(item: id, in: &items) {
+			$0.isChecked = isChecked
+			$0.checkedAt = isChecked ? Date() : nil
+			$0.checkedBy = nil	// Konto iCloud jeszcze niedostępne – autor odhaczenia nieznany.
+		}
+	}
+
+	/// Zmienia pozycję w podanej tablicy i ustawia jej datę zmiany; rzuca błąd, gdy pozycji nie ma.
+	private func update(
+		item id: UUID,
+		in items: inout [ShoppingItem],
+		_ change: (inout ShoppingItem) -> Void
+	) throws -> ShoppingItem {
 		guard let index = items.firstIndex(where: { $0.id == id }) else {
 			throw ListsDataServiceError.itemNotFound(id: id)
 		}
 
-		items[index].name = name
+		change(&items[index])
 		items[index].updatedAt = Date()
 		return items[index]
 	}
