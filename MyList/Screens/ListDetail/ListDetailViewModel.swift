@@ -41,8 +41,16 @@ final class ListDetailViewModel {
 	/// Czy pokazać alert z potwierdzeniem usunięcia wybranej sublisty.
 	var isDeleteSublistAlertPresented = false
 
-	/// Nazwa nowej pozycji wpisywana w polu na dole ekranu.
+	/// Nazwa wpisywana w polu na dole ekranu: nowej pozycji albo – w trybie edycji – edytowanej pozycji.
 	var newItemName = ""
+
+	/// Identyfikator pozycji edytowanej w polu na dole ekranu; `nil`, gdy pole służy do dodawania.
+	private(set) var editingItemID: UUID?
+
+	/// Czy pole na dole ekranu edytuje istniejącą pozycję.
+	var isEditingItem: Bool {
+		editingItemID != nil
+	}
 
 	/// Identyfikator ostatnio dodanej pozycji – widok przewija do niej listę.
 	private(set) var lastAddedItemID: UUID?
@@ -52,8 +60,8 @@ final class ListDetailViewModel {
 		selectedSublist?.name ?? list.name
 	}
 
-	/// Czy wpisana nazwa pozwala dodać pozycję (niepusta po obcięciu spacji).
-	var canAddItem: Bool {
+	/// Czy wpisana nazwa pozwala dodać lub zapisać pozycję (niepusta po obcięciu spacji).
+	var canSubmitItem: Bool {
 		!newItemName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 	}
 
@@ -72,6 +80,7 @@ final class ListDetailViewModel {
 
 	/// Wybiera sublistę; ponowne dotknięcie wybranej sublisty odznacza ją i przywraca pozycje listy głównej.
 	func sublistTapped(_ sublist: ShoppingList) {
+		cancelItemEditing()
 		selectedSublistID = isSelected(sublist) ? nil : sublist.id
 	}
 
@@ -152,9 +161,10 @@ final class ListDetailViewModel {
 
 	// MARK: - Dodawanie pozycji
 
-	/// Pole nowej pozycji straciło fokus (klawiatura schowana) – wpisany, niedodany tekst jest porzucany.
+	/// Pole nowej pozycji straciło fokus (klawiatura schowana) – wpisany, niedodany tekst jest porzucany,
+	/// a trwająca edycja pozycji przerwana bez zapisu.
 	func newItemFieldDismissed() {
-		newItemName = ""
+		cancelItemEditing()
 	}
 
 	/// Dodaje pozycję z pola na dole ekranu do wybranej sublisty albo listy głównej. Nazwa bez spacji
@@ -180,6 +190,79 @@ final class ListDetailViewModel {
 			lastAddedItemID = item.id
 		} catch {
 			AppLogger.error("Creating item failed: \(error)")
+		}
+	}
+
+	// MARK: - Edycja pozycji
+
+	func isEditing(_ item: ShoppingItem) -> Bool {
+		item.id == editingItemID
+	}
+
+	/// Użytkownik przytrzymał pozycję: pole na dole ekranu przechodzi w tryb edycji z jej aktualną nazwą.
+	func itemLongPressed(_ item: ShoppingItem) {
+		guard items.contains(where: { $0.id == item.id }) else { return }
+
+		editingItemID = item.id
+		newItemName = item.name
+	}
+
+	/// Zatwierdza pole na dole ekranu: zapisuje edytowaną pozycję albo dodaje nową.
+	func submitItem() async {
+		if isEditingItem {
+			await saveEditedItem()
+		} else {
+			await addItem()
+		}
+	}
+
+	/// Zapisuje nową nazwę edytowanej pozycji. Nazwa bez spacji na brzegach; pusta nazwa jest pomijana,
+	/// a niezmieniona kończy edycję bez wywołania serwisu. Po sukcesie edycja się kończy i pole jest
+	/// czyszczone; przy błędzie serwisu nazwa się nie zmienia, a edycja trwa dalej.
+	func saveEditedItem() async {
+		let name = newItemName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+		guard let editingItemID, !name.isEmpty else { return }
+
+		guard name != items.first(where: { $0.id == editingItemID })?.name else {
+			cancelItemEditing()
+			return
+		}
+
+		// Miejsce pozycji zapamiętane przed wywołaniem serwisu – wybór sublisty może się zmienić w trakcie.
+		let sublistID = selectedSublistID
+		do {
+			let item = try await listsDataService.renameItem(
+				id: editingItemID,
+				name: name,
+				listID: list.id,
+				sublistID: sublistID
+			)
+			replace(item, sublistID: sublistID)
+			cancelItemEditing()
+		} catch {
+			AppLogger.error("Renaming item failed: \(error)")
+		}
+	}
+
+	/// Kończy tryb edycji i czyści pole.
+	private func cancelItemEditing() {
+		editingItemID = nil
+		newItemName = ""
+	}
+
+	/// Podmienia pozycję o tym samym identyfikatorze w liście głównej albo we wskazanej subliście.
+	private func replace(_ item: ShoppingItem, sublistID: UUID?) {
+		if let sublistID {
+			guard let sublistIndex = list.sublists.firstIndex(where: { $0.id == sublistID }),
+				let index = list.sublists[sublistIndex].items.firstIndex(where: { $0.id == item.id })
+			else { return }
+
+			list.sublists[sublistIndex].items[index] = item
+		} else {
+			guard let index = list.items.firstIndex(where: { $0.id == item.id }) else { return }
+
+			list.items[index] = item
 		}
 	}
 

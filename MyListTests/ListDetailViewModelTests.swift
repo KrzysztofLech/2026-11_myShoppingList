@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct ListDetailViewModelTests {
 
-	/// Zaślepka serwisu list, która przy operacjach na sublistach kończy się sukcesem albo rzuca błąd.
+	/// Zaślepka serwisu list, która przy operacjach na sublistach i pozycjach kończy się sukcesem albo rzuca błąd.
 	private struct ListsDataServiceStub: ListsDataService {
 
 		var error: (any Error)?
@@ -47,6 +47,13 @@ struct ListDetailViewModelTests {
 				throw error
 			}
 			return ShoppingItem(name: name, createdAt: Date(), updatedAt: Date())
+		}
+
+		func renameItem(id: UUID, name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+			if let error {
+				throw error
+			}
+			return ShoppingItem(id: id, name: name, createdAt: Date(), updatedAt: Date())
 		}
 
 	}
@@ -270,16 +277,16 @@ struct ListDetailViewModelTests {
 		#expect(viewModel.newItemTargetName == sublist.name)
 	}
 
-	@Test func canAddItemOnlyWithNonBlankName() {
+	@Test func canSubmitItemOnlyWithNonBlankName() {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
 
-		#expect(!viewModel.canAddItem)
+		#expect(!viewModel.canSubmitItem)
 
 		viewModel.newItemName = "   "
-		#expect(!viewModel.canAddItem)
+		#expect(!viewModel.canSubmitItem)
 
 		viewModel.newItemName = " Ser "
-		#expect(viewModel.canAddItem)
+		#expect(viewModel.canSubmitItem)
 	}
 
 	@Test func addItemAppendsTrimmedItemToMainListAndClearsField() async throws {
@@ -342,6 +349,129 @@ struct ListDetailViewModelTests {
 
 		#expect(viewModel.newItemName.isEmpty)
 		#expect(viewModel.items == list.items)
+	}
+
+	// MARK: - Edycja pozycji
+
+	@Test func longPressStartsEditingWithItemName() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		let item = list.items[0]
+
+		viewModel.itemLongPressed(item)
+
+		#expect(viewModel.isEditingItem)
+		#expect(viewModel.isEditing(item))
+		#expect(!viewModel.isEditing(list.items[1]))
+		#expect(viewModel.newItemName == item.name)
+	}
+
+	@Test func longPressOnItemNotShownDoesNothing() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+
+		viewModel.itemLongPressed(ShoppingItem(name: "Obca", createdAt: Date(), updatedAt: Date()))
+
+		#expect(!viewModel.isEditingItem)
+		#expect(viewModel.newItemName.isEmpty)
+	}
+
+	@Test func saveEditedItemRenamesMainListItemInViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let item = list.items[0]
+		viewModel.itemLongPressed(item)
+		viewModel.newItemName = "  Ser żółty  "
+
+		await viewModel.submitItem()
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items.count == list.items.count)
+		#expect(viewModel.items[0].id == item.id)
+		#expect(viewModel.items[0].name == "Ser żółty")
+		#expect(serviceList.items == viewModel.items)
+		#expect(!viewModel.isEditingItem)
+		#expect(viewModel.newItemName.isEmpty)
+	}
+
+	@Test func saveEditedItemRenamesItemInSelectedSublistOnly() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let sublist = list.sublists[0]
+		viewModel.sublistTapped(sublist)
+		viewModel.itemLongPressed(sublist.items[0])
+		viewModel.newItemName = "Ser"
+
+		await viewModel.submitItem()
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items[0].name == "Ser")
+		#expect(viewModel.list.items == list.items)
+		#expect(serviceList.sublists == viewModel.sublists)
+	}
+
+	@Test func saveEditedItemWithBlankNameKeepsEditing() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.itemLongPressed(list.items[0])
+		viewModel.newItemName = "   "
+
+		await viewModel.saveEditedItem()
+
+		#expect(viewModel.items == list.items)
+		#expect(viewModel.isEditingItem)
+	}
+
+	@Test func saveEditedItemWithUnchangedNameEndsEditing() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.itemNotFound(id: list.items[0].id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		viewModel.itemLongPressed(list.items[0])
+
+		await viewModel.saveEditedItem()
+
+		#expect(viewModel.items == list.items)
+		#expect(!viewModel.isEditingItem)
+		#expect(viewModel.newItemName.isEmpty)
+	}
+
+	@Test func failedSavingKeepsItemNameAndEditing() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.itemNotFound(id: list.items[0].id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		viewModel.itemLongPressed(list.items[0])
+		viewModel.newItemName = "Ser"
+
+		await viewModel.saveEditedItem()
+
+		#expect(viewModel.items == list.items)
+		#expect(viewModel.isEditing(list.items[0]))
+		#expect(viewModel.newItemName == "Ser")
+	}
+
+	@Test func dismissingFieldCancelsEditing() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.itemLongPressed(list.items[0])
+
+		viewModel.newItemFieldDismissed()
+
+		#expect(!viewModel.isEditingItem)
+		#expect(viewModel.newItemName.isEmpty)
+	}
+
+	@Test func changingSublistCancelsEditing() {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.itemLongPressed(list.items[0])
+
+		viewModel.sublistTapped(list.sublists[0])
+
+		#expect(!viewModel.isEditingItem)
+		#expect(viewModel.newItemName.isEmpty)
+	}
+
+	@Test func submitItemWithoutEditingAddsItem() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.newItemName = "Ser"
+
+		await viewModel.submitItem()
+
+		#expect(viewModel.items.count == list.items.count + 1)
+		#expect(viewModel.items.last?.name == "Ser")
 	}
 
 }

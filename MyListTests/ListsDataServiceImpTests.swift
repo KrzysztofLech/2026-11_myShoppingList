@@ -196,4 +196,62 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
+	// MARK: - Zmiana nazwy pozycji
+
+	@Test func renameItemChangesMainListItemOnly() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+		let item = list.items[0]
+
+		let renamed = try await service.renameItem(id: item.id, name: "Ser", listID: list.id, sublistID: nil)
+
+		let lists = try await service.mainLists()
+		#expect(renamed.id == item.id)
+		#expect(renamed.name == "Ser")
+		#expect(renamed.updatedAt >= item.updatedAt)
+		#expect(lists[0].items == [renamed] + Array(list.items.dropFirst()))
+		#expect(lists[0].sublists == list.sublists)
+		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
+	}
+
+	@Test func renameItemChangesSublistItemOnly() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+		let sublist = list.sublists[0]
+		let item = sublist.items[0]
+
+		let renamed = try await service.renameItem(id: item.id, name: "Ser", listID: list.id, sublistID: sublist.id)
+
+		let lists = try await service.mainLists()
+		#expect(lists[0].items == list.items)
+		#expect(lists[0].sublists[0].items == [renamed] + Array(sublist.items.dropFirst()))
+		#expect(Array(lists[0].sublists.dropFirst()) == Array(list.sublists.dropFirst()))
+	}
+
+	@Test func renamingMissingItemThrowsItemNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.renameItem(id: missingID, name: "Ser", listID: ShoppingList.samples[0].id, sublistID: nil)
+		} throws: { error in
+			guard case ListsDataServiceError.itemNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
+	@Test func renamingItemInMissingListThrowsListNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.renameItem(id: UUID(), name: "Ser", listID: missingID, sublistID: nil)
+		} throws: { error in
+			guard case ListsDataServiceError.listNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
 }

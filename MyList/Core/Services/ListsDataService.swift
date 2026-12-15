@@ -28,6 +28,10 @@ nonisolated protocol ListsDataService: Sendable {
 	/// Tworzy nową pozycję o podanej nazwie i dopisuje ją na koniec pozycji listy głównej
 	/// albo – gdy podano `sublistID` – na koniec pozycji jej sublisty.
 	func createItem(name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem
+
+	/// Zmienia nazwę pozycji listy głównej albo – gdy podano `sublistID` – pozycji jej sublisty.
+	/// Zwraca zmienioną pozycję (z nową nazwą i datą zmiany).
+	func renameItem(id: UUID, name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem
 }
 
 // MARK: - Implementacja
@@ -102,6 +106,30 @@ actor ListsDataServiceImp: ListsDataService {
 			lists[listIndex].items.append(item)
 		}
 		return item
+	}
+
+	func renameItem(id: UUID, name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+		if let sublistID {
+			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
+			return try rename(item: id, in: &lists[listIndex].sublists[sublistIndex].items, to: name)
+		}
+
+		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
+			throw ListsDataServiceError.listNotFound(id: listID)
+		}
+
+		return try rename(item: id, in: &lists[listIndex].items, to: name)
+	}
+
+	/// Zmienia nazwę i datę zmiany pozycji w podanej tablicy; rzuca błąd, gdy pozycji nie ma.
+	private func rename(item id: UUID, in items: inout [ShoppingItem], to name: String) throws -> ShoppingItem {
+		guard let index = items.firstIndex(where: { $0.id == id }) else {
+			throw ListsDataServiceError.itemNotFound(id: id)
+		}
+
+		items[index].name = name
+		items[index].updatedAt = Date()
+		return items[index]
 	}
 
 	// MARK: - Wyszukiwanie

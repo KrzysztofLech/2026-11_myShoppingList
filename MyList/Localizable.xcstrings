@@ -239,6 +239,40 @@
         }
       }
     },
+    "listDetail.editItem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Item"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edytuj pozycję"
+          }
+        }
+      }
+    },
+    "listDetail.editItemPlaceholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Item Name"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nazwa pozycji"
+          }
+        }
+      }
+    },
     "listDetail.newItemPlaceholder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -269,6 +303,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zmień nazwę pod-listy"
+          }
+        }
+      }
+    },
+    "listDetail.saveItem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Item"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapisz pozycję"
           }
         }
       }
