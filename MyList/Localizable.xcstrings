@@ -239,6 +239,23 @@
         }
       }
     },
+    "listDetail.deleteItem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuń"
+          }
+        }
+      }
+    },
     "listDetail.deleteSublist" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -318,4 +318,58 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
+
+	// MARK: - Usuwanie pozycji
+
+	@Test func deleteItemRemovesMainListItemOnly() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+
+		try await service.deleteItem(id: list.items[0].id, listID: list.id, sublistID: nil)
+
+		let lists = try await service.mainLists()
+		#expect(lists[0].items == Array(list.items.dropFirst()))
+		#expect(lists[0].sublists == list.sublists)
+		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
+	}
+
+	@Test func deleteItemRemovesSublistItemOnly() async throws {
+		let service = ListsDataServiceImp()
+		let list = ShoppingList.samples[0]
+		let sublist = list.sublists[0]
+
+		try await service.deleteItem(id: sublist.items[0].id, listID: list.id, sublistID: sublist.id)
+
+		let lists = try await service.mainLists()
+		#expect(lists[0].items == list.items)
+		#expect(lists[0].sublists[0].items == Array(sublist.items.dropFirst()))
+		#expect(Array(lists[0].sublists.dropFirst()) == Array(list.sublists.dropFirst()))
+	}
+
+	@Test func deletingMissingItemThrowsItemNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.deleteItem(id: missingID, listID: ShoppingList.samples[0].id, sublistID: nil)
+		} throws: { error in
+			guard case ListsDataServiceError.itemNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
+	@Test func deletingItemInMissingSublistThrowsSublistNotFound() async {
+		let service = ListsDataServiceImp()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.deleteItem(id: UUID(), listID: ShoppingList.samples[0].id, sublistID: missingID)
+		} throws: { error in
+			guard case ListsDataServiceError.sublistNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
 }

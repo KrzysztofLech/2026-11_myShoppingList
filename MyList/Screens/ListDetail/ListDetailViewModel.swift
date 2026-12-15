@@ -267,12 +267,43 @@ final class ListDetailViewModel {
 		}
 	}
 
+	// MARK: - Usuwanie pozycji
+
+	/// Użytkownik przesunął pozycję w lewo: usuwa ją. Usunięcie edytowanej pozycji kończy edycję.
+	/// Przy błędzie serwisu pozycje się nie zmieniają.
+	func itemSwipedLeft(_ item: ShoppingItem) async {
+		guard items.contains(where: { $0.id == item.id }) else { return }
+
+		// Miejsce pozycji zapamiętane przed wywołaniem serwisu – wybór sublisty może się zmienić w trakcie.
+		let sublistID = selectedSublistID
+		do {
+			try await listsDataService.deleteItem(id: item.id, listID: list.id, sublistID: sublistID)
+			removeItem(id: item.id, sublistID: sublistID)
+			if isEditing(item) {
+				cancelItemEditing()
+			}
+		} catch {
+			AppLogger.error("Deleting item failed: \(error)")
+		}
+	}
+
 	// MARK: - Pomocnicze
 
 	/// Kończy tryb edycji i czyści pole.
 	private func cancelItemEditing() {
 		editingItemID = nil
 		newItemName = ""
+	}
+
+	/// Usuwa pozycję z listy głównej albo ze wskazanej sublisty.
+	private func removeItem(id: UUID, sublistID: UUID?) {
+		if let sublistID {
+			guard let sublistIndex = list.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
+
+			list.sublists[sublistIndex].items.removeAll { $0.id == id }
+		} else {
+			list.items.removeAll { $0.id == id }
+		}
 	}
 
 	/// Podmienia pozycję o tym samym identyfikatorze w liście głównej albo we wskazanej subliście.

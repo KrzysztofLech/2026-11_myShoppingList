@@ -36,6 +36,9 @@ nonisolated protocol ListsDataService: Sendable {
 	/// Odhacza pozycję listy głównej albo – gdy podano `sublistID` – pozycję jej sublisty, lub cofa
 	/// odhaczenie. Zwraca zmienioną pozycję (ze stanem i datą odhaczenia oraz datą zmiany).
 	func setItemChecked(_ isChecked: Bool, id: UUID, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem
+
+	/// Usuwa pozycję listy głównej albo – gdy podano `sublistID` – pozycję jej sublisty.
+	func deleteItem(id: UUID, listID: UUID, sublistID: UUID?) async throws
 }
 
 // MARK: - Implementacja
@@ -143,6 +146,29 @@ actor ListsDataServiceImp: ListsDataService {
 		try update(item: id, in: &items) {
 			$0.name = name
 		}
+	}
+
+	func deleteItem(id: UUID, listID: UUID, sublistID: UUID?) async throws {
+		if let sublistID {
+			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
+			try remove(item: id, from: &lists[listIndex].sublists[sublistIndex].items)
+			return
+		}
+
+		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
+			throw ListsDataServiceError.listNotFound(id: listID)
+		}
+
+		try remove(item: id, from: &lists[listIndex].items)
+	}
+
+	/// Usuwa pozycję z podanej tablicy; rzuca błąd, gdy pozycji nie ma.
+	private func remove(item id: UUID, from items: inout [ShoppingItem]) throws {
+		guard let index = items.firstIndex(where: { $0.id == id }) else {
+			throw ListsDataServiceError.itemNotFound(id: id)
+		}
+
+		items.remove(at: index)
 	}
 
 	/// Odhacza pozycję w podanej tablicy (z datą odhaczenia) albo cofa odhaczenie; rzuca błąd, gdy pozycji nie ma.

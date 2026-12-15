@@ -63,6 +63,12 @@ struct ListDetailViewModelTests {
 			return ShoppingItem(id: id, name: "", createdAt: Date(), updatedAt: Date(), isChecked: isChecked)
 		}
 
+		func deleteItem(id: UUID, listID: UUID, sublistID: UUID?) async throws {
+			if let error {
+				throw error
+			}
+		}
+
 	}
 
 	private let list = ShoppingList.samples[0]
@@ -538,6 +544,73 @@ struct ListDetailViewModelTests {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
 
 		await viewModel.itemSwipedRight(list.items[0])
+
+		#expect(viewModel.items == list.items)
+	}
+
+
+	// MARK: - Usuwanie pozycji
+
+	@Test func swipingLeftRemovesMainListItemFromViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let item = list.items[0]
+
+		await viewModel.itemSwipedLeft(item)
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items == Array(list.items.dropFirst()))
+		#expect(serviceList.items == viewModel.items)
+		#expect(viewModel.sublists == list.sublists)
+	}
+
+	@Test func swipingLeftRemovesItemFromSelectedSublistOnly() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let sublist = list.sublists[0]
+		viewModel.sublistTapped(sublist)
+
+		await viewModel.itemSwipedLeft(sublist.items[0])
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items == Array(sublist.items.dropFirst()))
+		#expect(viewModel.list.items == list.items)
+		#expect(serviceList.sublists == viewModel.sublists)
+	}
+
+	@Test func deletingEditedItemEndsEditing() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.itemLongPressed(list.items[0])
+
+		await viewModel.itemSwipedLeft(list.items[0])
+
+		#expect(!viewModel.isEditingItem)
+		#expect(viewModel.newItemName.isEmpty)
+	}
+
+	@Test func deletingOtherItemKeepsEditing() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		viewModel.itemLongPressed(list.items[0])
+
+		await viewModel.itemSwipedLeft(list.items[1])
+
+		#expect(viewModel.isEditing(list.items[0]))
+		#expect(viewModel.newItemName == list.items[0].name)
+	}
+
+	@Test func swipingLeftItemNotShownDoesNothing() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+
+		await viewModel.itemSwipedLeft(ShoppingItem(name: "Obca", createdAt: Date(), updatedAt: Date()))
+
+		#expect(viewModel.list == list)
+	}
+
+	@Test func failedDeletingItemKeepsItems() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.itemNotFound(id: list.items[0].id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+
+		await viewModel.itemSwipedLeft(list.items[0])
 
 		#expect(viewModel.items == list.items)
 	}

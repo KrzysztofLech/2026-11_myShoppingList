@@ -186,6 +186,10 @@ struct ListDetailView: View {
 			.swipeActions(edge: .leading, allowsFullSwipe: true) {
 				checkItemButton(item)
 			}
+			// Przesunięcie w lewo usuwa pozycję; pełne przesunięcie od razu wykonuje akcję.
+			.swipeActions(edge: .trailing, allowsFullSwipe: true) {
+				deleteItemButton(item)
+			}
 	}
 
 	// MARK: - Przycisk odhaczania pozycji
@@ -208,6 +212,16 @@ struct ListDetailView: View {
 			viewModel.itemLongPressed(item)
 		}
 		isNewItemFieldFocused = true
+	}
+
+	// MARK: - Przycisk usuwania pozycji
+
+	private func deleteItemButton(_ item: ShoppingItem) -> some View {
+		Button(.listDetailDeleteItem, systemImage: "trash", role: .destructive) {
+			Task {
+				await viewModel.itemSwipedLeft(item)
+			}
+		}
 	}
 
 	// MARK: - Pasek sublist
