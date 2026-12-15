@@ -52,7 +52,17 @@ nonisolated extension ShoppingList {
 						sampleItem(name: "Masło z Lidla", sortOrder: 0, minutes: 7),
 						sampleItem(name: "Ser żółty z Lidla", sortOrder: 1, minutes: 8),
 						sampleItem(name: "Pomidory z Lidla", sortOrder: 2, minutes: 9),
-						sampleItem(name: "Kefir z Lidla", sortOrder: 3, minutes: 10)
+						sampleItem(name: "Kefir z Lidla", sortOrder: 3, minutes: 10),
+						sampleItem(name: "Jogurt naturalny z Lidla", sortOrder: 4, minutes: 11),
+						sampleItem(name: "Ogórki z Lidla", sortOrder: 5, minutes: 12),
+						sampleItem(name: "Banany z Lidla", sortOrder: 6, minutes: 13),
+						sampleItem(name: "Jabłka z Lidla", sortOrder: 7, minutes: 14),
+						sampleItem(name: "Makaron z Lidla", sortOrder: 8, minutes: 15),
+						sampleItem(name: "Ryż z Lidla", sortOrder: 9, minutes: 16),
+						sampleItem(name: "Kawa z Lidla", sortOrder: 10, minutes: 17),
+						sampleItem(name: "Herbata z Lidla", sortOrder: 11, minutes: 18),
+						sampleItem(name: "Sok pomarańczowy z Lidla", sortOrder: 12, minutes: 19),
+						sampleItem(name: "Czekolada z Lidla", sortOrder: 13, minutes: 20)
 					]
 				),
 				ShoppingList(
