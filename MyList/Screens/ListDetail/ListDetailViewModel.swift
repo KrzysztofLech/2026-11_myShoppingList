@@ -147,6 +147,9 @@ final class ListDetailViewModel {
 		isNewSublistAlertPresented = true
 	}
 
+	/// Tworzy sublistę z nazwą z popupu (bez spacji na brzegach; pusta nazwa jest pomijana). Po sukcesie
+	/// nowa sublista zostaje wybrana, więc ekran pokazuje jej pustą listę pozycji, a trwająca edycja
+	/// pozycji jest przerywana. Przy błędzie serwisu sublisty i wybór się nie zmieniają.
 	func createSublist() async {
 		let name = newSublistName.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -155,6 +158,8 @@ final class ListDetailViewModel {
 		do {
 			let sublist = try await listsDataService.createSublist(name: name, listID: list.id)
 			list.sublists.append(sublist)
+			cancelItemEditing()
+			selectedSublistID = sublist.id
 		} catch {
 			AppLogger.error("Creating sublist failed: \(error)")
 		}

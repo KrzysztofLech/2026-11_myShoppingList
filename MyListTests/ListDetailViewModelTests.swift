@@ -168,6 +168,20 @@ struct ListDetailViewModelTests {
 		#expect(serviceList.sublists == viewModel.sublists)
 	}
 
+	@Test func createSublistSelectsNewSublistWithNoItems() async throws {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceImp())
+		viewModel.sublistTapped(list.sublists[0])
+		viewModel.itemDoubleTapped(list.sublists[0].items[0])
+		viewModel.newSublistName = "Biedronka"
+
+		await viewModel.createSublist()
+
+		let newSublist = try #require(viewModel.sublists.last)
+		#expect(viewModel.isSelected(newSublist))
+		#expect(viewModel.items.isEmpty)
+		#expect(!viewModel.isEditingItem)
+	}
+
 	@Test func createSublistWithBlankNameDoesNothing() async {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
 		viewModel.newSublistName = "   "
@@ -185,6 +199,7 @@ struct ListDetailViewModelTests {
 		await viewModel.createSublist()
 
 		#expect(viewModel.sublists == list.sublists)
+		#expect(viewModel.selectedSublistID == nil)
 	}
 
 	// MARK: - Zmiana nazwy sublisty
