@@ -26,7 +26,7 @@ nonisolated protocol ListsDataService: Sendable {
 	func deleteSublist(id: UUID, listID: UUID) async throws
 
 	/// Tworzy nową pozycję o podanej nazwie i dopisuje ją na koniec pozycji listy głównej
-	/// albo – gdy podano `sublistID` – na koniec pozycji jej sublisty.
+	/// albo – gdy podano `sublistID` – na koniec pozycji jej sublisty (`sortOrder` większy od pozostałych).
 	func createItem(name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem
 
 	/// Zmienia nazwę pozycji listy głównej albo – gdy podano `sublistID` – pozycji jej sublisty.
@@ -39,6 +39,11 @@ nonisolated protocol ListsDataService: Sendable {
 
 	/// Usuwa pozycję listy głównej albo – gdy podano `sublistID` – pozycję jej sublisty.
 	func deleteItem(id: UUID, listID: UUID, sublistID: UUID?) async throws
+
+	/// Przenosi pozycje listy głównej albo – gdy podano `sublistID` – pozycje jej sublisty przed pozycję
+	/// `beforeItemID` lub – gdy jest `nil` – na koniec, zmieniając ich `sortOrder`. Przenoszone pozycje
+	/// zachowują swoją wzajemną kolejność. Zwraca zmienione pozycje (z nowym `sortOrder` i datą zmiany).
+	func moveItems(ids: [UUID], beforeItemID: UUID?, listID: UUID, sublistID: UUID?) async throws -> [ShoppingItem]
 }
 
 // MARK: - Implementacja
@@ -99,19 +104,23 @@ actor ListsDataServiceImp: ListsDataService {
 	}
 
 	func createItem(name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
-		let now = Date()
-		let item = ShoppingItem(name: name, createdAt: now, updatedAt: now)
-
 		if let sublistID {
 			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
-			lists[listIndex].sublists[sublistIndex].items.append(item)
-		} else {
-			guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
-				throw ListsDataServiceError.listNotFound(id: listID)
-			}
-
-			lists[listIndex].items.append(item)
+			return append(itemNamed: name, to: &lists[listIndex].sublists[sublistIndex].items)
 		}
+
+		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
+			throw ListsDataServiceError.listNotFound(id: listID)
+		}
+
+		return append(itemNamed: name, to: &lists[listIndex].items)
+	}
+
+	/// Dopisuje nową pozycję na koniec podanej tablicy – z `sortOrder` większym od pozostałych pozycji.
+	private func append(itemNamed name: String, to items: inout [ShoppingItem]) -> ShoppingItem {
+		let now = Date()
+		let item = ShoppingItem(name: name, sortOrder: items.nextSortOrder, createdAt: now, updatedAt: now)
+		items.append(item)
 		return item
 	}
 
@@ -160,6 +169,45 @@ actor ListsDataServiceImp: ListsDataService {
 		}
 
 		try remove(item: id, from: &lists[listIndex].items)
+	}
+
+	func moveItems(ids: [UUID], beforeItemID: UUID?, listID: UUID, sublistID: UUID?) async throws -> [ShoppingItem] {
+		if let sublistID {
+			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
+			return try move(items: ids, before: beforeItemID, in: &lists[listIndex].sublists[sublistIndex].items)
+		}
+
+		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
+			throw ListsDataServiceError.listNotFound(id: listID)
+		}
+
+		return try move(items: ids, before: beforeItemID, in: &lists[listIndex].items)
+	}
+
+	/// Ustawia pozycjom w podanej tablicy `sortOrder` odpowiadający przeniesieniu przed wskazaną pozycję albo
+	/// na koniec; rzuca błąd, gdy którejś z pozycji nie ma. Przy błędzie tablica się nie zmienia.
+	private func move(
+		items ids: [UUID],
+		before beforeItemID: UUID?,
+		in items: inout [ShoppingItem]
+	) throws -> [ShoppingItem] {
+		if let missingID = (ids + [beforeItemID].compactMap { $0 }).first(where: { id in
+			!items.contains { $0.id == id }
+		}) {
+			throw ListsDataServiceError.itemNotFound(id: missingID)
+		}
+
+		let sortOrders = items.sortOrdersAfterMoving(ids, before: beforeItemID)
+		let now = Date()
+		var movedItems: [ShoppingItem] = []
+		for index in items.indices {
+			guard let sortOrder = sortOrders[items[index].id] else { continue }
+
+			items[index].sortOrder = sortOrder
+			items[index].updatedAt = now
+			movedItems.append(items[index])
+		}
+		return movedItems
 	}
 
 	/// Usuwa pozycję z podanej tablicy; rzuca błąd, gdy pozycji nie ma.

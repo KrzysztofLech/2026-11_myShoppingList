@@ -63,6 +63,15 @@ struct ListsViewModelTests {
 
 		func deleteItem(id: UUID, listID: UUID, sublistID: UUID?) async throws {}
 
+		func moveItems(
+			ids: [UUID],
+			beforeItemID: UUID?,
+			listID: UUID,
+			sublistID: UUID?
+		) async throws -> [ShoppingItem] {
+			[]
+		}
+
 	}
 
 	/// Zaślepka serwisu list, której błędy pobierania, zmiany nazwy i usuwania można włączyć w trakcie testu.
@@ -133,6 +142,15 @@ struct ListsViewModelTests {
 		}
 
 		func deleteItem(id: UUID, listID: UUID, sublistID: UUID?) async throws {}
+
+		func moveItems(
+			ids: [UUID],
+			beforeItemID: UUID?,
+			listID: UUID,
+			sublistID: UUID?
+		) async throws -> [ShoppingItem] {
+			[]
+		}
 
 	}
 

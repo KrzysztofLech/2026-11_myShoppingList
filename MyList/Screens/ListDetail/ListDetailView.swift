@@ -110,8 +110,15 @@ struct ListDetailView: View {
 			EmptyListPlaceholder()
 		} else {
 			ScrollViewReader { proxy in
-				List(viewModel.items) { item in
-					itemRow(item)
+				List {
+					ForEach(viewModel.items) { item in
+						itemRow(item)
+					}
+					// Pozycję można chwycić i przeciągnąć w inne miejsce listy.
+					.reorderable()
+				}
+				.reorderContainer(for: ShoppingItem.self) { difference in
+					moveItems(difference)
 				}
 				// Mniejszy górny margines listy – pierwsza pozycja bliżej paska sublist.
 				.contentMargins(.vertical, 8, for: .scrollContent)
@@ -167,15 +174,29 @@ struct ListDetailView: View {
 		}
 	}
 
+	// MARK: - Zmiana kolejności pozycji
+
+	/// Przekazuje upuszczenie przeciąganych pozycji do ViewModelu: przed którą pozycję trafiają (`nil` – na koniec).
+	private func moveItems(_ difference: ReorderDifference<UUID, ReorderableSingleCollectionIdentifier>) {
+		let beforeItemID: UUID? =
+			switch difference.destination.position {
+			case .before(let itemID): itemID
+			case .end: nil
+			}
+		Task {
+			await viewModel.itemsMoved(difference.sources, before: beforeItemID)
+		}
+	}
+
 	// MARK: - Wiersz pozycji listy
 
-	/// Przytrzymanie wiersza włącza edycję pozycji w polu na dole ekranu; edytowany wiersz jest podświetlony.
+	/// Dwukrotne dotknięcie wiersza włącza edycję pozycji w polu na dole ekranu; edytowany wiersz jest podświetlony.
 	private func itemRow(_ item: ShoppingItem) -> some View {
 		Text(item.name)
 			.foregroundStyle(item.isChecked ? .secondary : .primary)
 			.frame(maxWidth: .infinity, alignment: .leading)
-			.contentShape(.rect)	// Przytrzymanie działa na całej szerokości wiersza, nie tylko na tekście.
-			.onLongPressGesture {
+			.contentShape(.rect)	// Dotknięcie działa na całej szerokości wiersza, nie tylko na tekście.
+			.onTapGesture(count: 2) {	// Przytrzymanie zostaje dla przeciągania pozycji.
 				editItem(item)
 			}
 			.accessibilityAction(named: Text(.listDetailEditItem)) {
@@ -209,7 +230,7 @@ struct ListDetailView: View {
 
 	private func editItem(_ item: ShoppingItem) {
 		withAnimation {
-			viewModel.itemLongPressed(item)
+			viewModel.itemDoubleTapped(item)
 		}
 		isNewItemFieldFocused = true
 	}

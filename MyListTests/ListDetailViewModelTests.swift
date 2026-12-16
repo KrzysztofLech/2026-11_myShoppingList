@@ -46,7 +46,8 @@ struct ListDetailViewModelTests {
 			if let error {
 				throw error
 			}
-			return ShoppingItem(name: name, createdAt: Date(), updatedAt: Date())
+			// Jak w serwisie – nowa pozycja trafia na koniec, więc `sortOrder` większy od pozostałych.
+			return ShoppingItem(name: name, sortOrder: .greatestFiniteMagnitude, createdAt: Date(), updatedAt: Date())
 		}
 
 		func renameItem(id: UUID, name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
@@ -67,6 +68,18 @@ struct ListDetailViewModelTests {
 			if let error {
 				throw error
 			}
+		}
+
+		func moveItems(
+			ids: [UUID],
+			beforeItemID: UUID?,
+			listID: UUID,
+			sublistID: UUID?
+		) async throws -> [ShoppingItem] {
+			if let error {
+				throw error
+			}
+			return []
 		}
 
 	}
@@ -366,11 +379,11 @@ struct ListDetailViewModelTests {
 
 	// MARK: - Edycja pozycji
 
-	@Test func longPressStartsEditingWithItemName() {
+	@Test func doubleTapStartsEditingWithItemName() {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
 		let item = list.items[0]
 
-		viewModel.itemLongPressed(item)
+		viewModel.itemDoubleTapped(item)
 
 		#expect(viewModel.isEditingItem)
 		#expect(viewModel.isEditing(item))
@@ -378,10 +391,10 @@ struct ListDetailViewModelTests {
 		#expect(viewModel.newItemName == item.name)
 	}
 
-	@Test func longPressOnItemNotShownDoesNothing() {
+	@Test func doubleTapOnItemNotShownDoesNothing() {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
 
-		viewModel.itemLongPressed(ShoppingItem(name: "Obca", createdAt: Date(), updatedAt: Date()))
+		viewModel.itemDoubleTapped(ShoppingItem(name: "Obca", createdAt: Date(), updatedAt: Date()))
 
 		#expect(!viewModel.isEditingItem)
 		#expect(viewModel.newItemName.isEmpty)
@@ -391,7 +404,7 @@ struct ListDetailViewModelTests {
 		let service = ListsDataServiceImp()
 		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
 		let item = list.items[0]
-		viewModel.itemLongPressed(item)
+		viewModel.itemDoubleTapped(item)
 		viewModel.newItemName = "  Ser żółty  "
 
 		await viewModel.submitItem()
@@ -410,7 +423,7 @@ struct ListDetailViewModelTests {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
 		let sublist = list.sublists[0]
 		viewModel.sublistTapped(sublist)
-		viewModel.itemLongPressed(sublist.items[0])
+		viewModel.itemDoubleTapped(sublist.items[0])
 		viewModel.newItemName = "Ser"
 
 		await viewModel.submitItem()
@@ -423,7 +436,7 @@ struct ListDetailViewModelTests {
 
 	@Test func saveEditedItemWithBlankNameKeepsEditing() async {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
-		viewModel.itemLongPressed(list.items[0])
+		viewModel.itemDoubleTapped(list.items[0])
 		viewModel.newItemName = "   "
 
 		await viewModel.saveEditedItem()
@@ -435,7 +448,7 @@ struct ListDetailViewModelTests {
 	@Test func saveEditedItemWithUnchangedNameEndsEditing() async {
 		let service = ListsDataServiceStub(error: ListsDataServiceError.itemNotFound(id: list.items[0].id))
 		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
-		viewModel.itemLongPressed(list.items[0])
+		viewModel.itemDoubleTapped(list.items[0])
 
 		await viewModel.saveEditedItem()
 
@@ -447,7 +460,7 @@ struct ListDetailViewModelTests {
 	@Test func failedSavingKeepsItemNameAndEditing() async {
 		let service = ListsDataServiceStub(error: ListsDataServiceError.itemNotFound(id: list.items[0].id))
 		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
-		viewModel.itemLongPressed(list.items[0])
+		viewModel.itemDoubleTapped(list.items[0])
 		viewModel.newItemName = "Ser"
 
 		await viewModel.saveEditedItem()
@@ -459,7 +472,7 @@ struct ListDetailViewModelTests {
 
 	@Test func dismissingFieldCancelsEditing() {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
-		viewModel.itemLongPressed(list.items[0])
+		viewModel.itemDoubleTapped(list.items[0])
 
 		viewModel.newItemFieldDismissed()
 
@@ -469,7 +482,7 @@ struct ListDetailViewModelTests {
 
 	@Test func changingSublistCancelsEditing() {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
-		viewModel.itemLongPressed(list.items[0])
+		viewModel.itemDoubleTapped(list.items[0])
 
 		viewModel.sublistTapped(list.sublists[0])
 
@@ -580,7 +593,7 @@ struct ListDetailViewModelTests {
 
 	@Test func deletingEditedItemEndsEditing() async {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
-		viewModel.itemLongPressed(list.items[0])
+		viewModel.itemDoubleTapped(list.items[0])
 
 		await viewModel.itemSwipedLeft(list.items[0])
 
@@ -590,7 +603,7 @@ struct ListDetailViewModelTests {
 
 	@Test func deletingOtherItemKeepsEditing() async {
 		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
-		viewModel.itemLongPressed(list.items[0])
+		viewModel.itemDoubleTapped(list.items[0])
 
 		await viewModel.itemSwipedLeft(list.items[1])
 
@@ -613,6 +626,84 @@ struct ListDetailViewModelTests {
 		await viewModel.itemSwipedLeft(list.items[0])
 
 		#expect(viewModel.items == list.items)
+	}
+
+	// MARK: - Zmiana kolejności pozycji
+
+	@Test func movingItemReordersMainListInViewModelAndService() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let items = list.items
+
+		await viewModel.itemsMoved([items[2].id], before: items[0].id)
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items.map(\.id) == [items[2].id, items[0].id, items[1].id])
+		#expect(serviceList.items.sortedForDisplay() == viewModel.items)
+		#expect(viewModel.sublists == list.sublists)
+	}
+
+	@Test func movingItemChangesOnlyItsSortOrder() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		let items = list.items
+
+		await viewModel.itemsMoved([items[2].id], before: items[0].id)
+
+		let moved = viewModel.items[0]
+		#expect(moved.id == items[2].id)
+		#expect(moved.sortOrder < items[0].sortOrder)
+		#expect(Array(viewModel.items.dropFirst()) == [items[0], items[1]])
+	}
+
+	@Test func movingItemToEndPutsItLast() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		let items = list.items
+
+		await viewModel.itemsMoved([items[0].id], before: nil)
+
+		#expect(viewModel.items.map(\.id) == [items[1].id, items[2].id, items[0].id])
+	}
+
+	@Test func movingItemReordersSelectedSublistOnly() async throws {
+		let service = ListsDataServiceImp()
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+		let sublist = list.sublists[1]
+		viewModel.sublistTapped(sublist)
+
+		await viewModel.itemsMoved([sublist.items[1].id], before: sublist.items[0].id)
+
+		let serviceList = try #require(try await service.mainLists().first { $0.id == list.id })
+		#expect(viewModel.items.map(\.id) == [sublist.items[1].id, sublist.items[0].id])
+		#expect(viewModel.list.items == list.items)
+		#expect(serviceList.sublists[1].items.sortedForDisplay() == viewModel.items)
+	}
+
+	@Test func droppingItemInSamePlaceKeepsItems() async {
+		let viewModel = ListDetailViewModel(list: list, listsDataService: ListsDataServiceStub())
+		let items = list.items
+
+		await viewModel.itemsMoved([items[0].id], before: items[1].id)
+
+		#expect(viewModel.items == items)
+	}
+
+	@Test func failedMovingItemRestoresOrder() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.itemNotFound(id: list.items[0].id))
+		let viewModel = ListDetailViewModel(list: list, listsDataService: service)
+
+		await viewModel.itemsMoved([list.items[0].id], before: nil)
+
+		#expect(viewModel.items == list.items)
+	}
+
+	@Test func itemsAreShownInSortOrder() {
+		let date = Date()
+		let first = ShoppingItem(name: "A", sortOrder: 1, createdAt: date, updatedAt: date)
+		let second = ShoppingItem(name: "B", sortOrder: 0.5, createdAt: date, updatedAt: date)
+		let unsortedList = ShoppingList(name: "Zakupy", createdAt: date, items: [first, second])
+		let viewModel = ListDetailViewModel(list: unsortedList, listsDataService: ListsDataServiceStub())
+
+		#expect(viewModel.items == [second, first])
 	}
 
 }

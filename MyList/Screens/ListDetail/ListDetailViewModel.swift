@@ -12,9 +12,10 @@ final class ListDetailViewModel {
 	/// Identyfikator wybranej sublisty; `nil`, gdy pokazywane są pozycje listy głównej.
 	private(set) var selectedSublistID: UUID?
 
-	/// Pozycje wybranej sublisty albo, gdy żadna nie jest wybrana, pozycje listy głównej.
+	/// Pozycje wybranej sublisty albo, gdy żadna nie jest wybrana, pozycje listy głównej – w kolejności
+	/// według `sortOrder`.
 	var items: [ShoppingItem] {
-		selectedSublist?.items ?? list.items
+		(selectedSublist?.items ?? list.items).sortedForDisplay()
 	}
 
 	/// Wybrana sublista; `nil`, gdy pokazywane są pozycje listy głównej.
@@ -199,8 +200,8 @@ final class ListDetailViewModel {
 		item.id == editingItemID
 	}
 
-	/// Użytkownik przytrzymał pozycję: pole na dole ekranu przechodzi w tryb edycji z jej aktualną nazwą.
-	func itemLongPressed(_ item: ShoppingItem) {
+	/// Użytkownik dwukrotnie dotknął pozycji: pole na dole ekranu przechodzi w tryb edycji z jej aktualną nazwą.
+	func itemDoubleTapped(_ item: ShoppingItem) {
 		guard items.contains(where: { $0.id == item.id }) else { return }
 
 		editingItemID = item.id
@@ -287,7 +288,58 @@ final class ListDetailViewModel {
 		}
 	}
 
+	// MARK: - Zmiana kolejności pozycji
+
+	/// Użytkownik przeciągnął pozycje w nowe miejsce: przed pozycję `beforeItemID` albo – gdy jest `nil` –
+	/// na koniec. Kolejność wynika z `sortOrder`, więc zmienia się tylko `sortOrder` przenoszonych pozycji.
+	/// Nowa kolejność widoczna od razu, żeby upuszczona pozycja nie wracała na chwilę na stare miejsce;
+	/// po sukcesie pozycje są podmieniane na zwrócone przez serwis, przy błędzie przywracana jest
+	/// poprzednia kolejność.
+	func itemsMoved(_ ids: [UUID], before beforeItemID: UUID?) async {
+		guard !ids.isEmpty else { return }
+
+		// Miejsce pozycji zapamiętane przed wywołaniem serwisu – wybór sublisty może się zmienić w trakcie.
+		let sublistID = selectedSublistID
+		let previousItems = items
+		let sortOrders = previousItems.sortOrdersAfterMoving(ids, before: beforeItemID)
+		let movedItems = previousItems.map { item in
+			var item = item
+			item.sortOrder = sortOrders[item.id] ?? item.sortOrder
+			return item
+		}
+
+		// Upuszczenie w tym samym miejscu nie zmienia kolejności – bez wywołania serwisu.
+		guard movedItems.sortedForDisplay().map(\.id) != previousItems.map(\.id) else { return }
+
+		setItems(movedItems, sublistID: sublistID)
+		do {
+			let changedItems = try await listsDataService.moveItems(
+				ids: ids,
+				beforeItemID: beforeItemID,
+				listID: list.id,
+				sublistID: sublistID
+			)
+			for item in changedItems {
+				replace(item, sublistID: sublistID)
+			}
+		} catch {
+			AppLogger.error("Moving items failed: \(error)")
+			setItems(previousItems, sublistID: sublistID)
+		}
+	}
+
 	// MARK: - Pomocnicze
+
+	/// Ustawia pozycje listy głównej albo wskazanej sublisty.
+	private func setItems(_ items: [ShoppingItem], sublistID: UUID?) {
+		if let sublistID {
+			guard let sublistIndex = list.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
+
+			list.sublists[sublistIndex].items = items
+		} else {
+			list.items = items
+		}
+	}
 
 	/// Kończy tryb edycji i czyści pole.
 	private func cancelItemEditing() {
