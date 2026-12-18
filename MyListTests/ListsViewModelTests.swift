@@ -12,11 +12,23 @@ struct ListsViewModelTests {
 		var error: (any Error)?
 		var lists: [ShoppingList] = []
 
+		/// Wywoływane w trakcie pobierania list – pozwala sprawdzić stan ViewModelu w tej chwili.
+		var onLoadLists: (@MainActor @Sendable () -> Void)?
+
 		func mainLists() async throws -> [ShoppingList] {
+			await onLoadLists?()
 			if let error {
 				throw error
 			}
 			return lists
+		}
+
+		func list(id: UUID) async throws -> ShoppingList {
+			guard let list = lists.first(where: { $0.id == id }) else {
+				throw ListsDataServiceError.listNotFound(id: id)
+			}
+
+			return list
 		}
 
 		func createList(name: String) async throws -> ShoppingList {
@@ -105,6 +117,14 @@ struct ListsViewModelTests {
 			return lists
 		}
 
+		func list(id: UUID) async throws -> ShoppingList {
+			guard let list = lists.first(where: { $0.id == id }) else {
+				throw ListsDataServiceError.listNotFound(id: id)
+			}
+
+			return list
+		}
+
 		func createList(name: String) async throws -> ShoppingList {
 			ShoppingList(name: name, createdAt: Date())
 		}
@@ -154,10 +174,48 @@ struct ListsViewModelTests {
 
 	}
 
+	/// Zapamiętuje, czy ViewModel sygnalizował pobieranie w chwili, gdy serwis pobierał listy.
+	@MainActor
+	private final class LoadingRecorder {
+
+		var viewModel: ListsViewModel?
+		private(set) var wasLoading = false
+
+		func record() {
+			wasLoading = viewModel?.isLoading ?? false
+		}
+
+	}
+
 	@Test func listsAreEmptyBeforeLoading() {
 		let viewModel = ListsViewModel(listsDataService: ListsDataServiceStub(lists: ShoppingList.samples))
 
 		#expect(viewModel.lists.isEmpty)
+		#expect(!viewModel.isLoading)
+	}
+
+	@Test func isLoadingOnlyWhileFetchingLists() async {
+		let recorder = LoadingRecorder()
+		let service = ListsDataServiceStub(lists: ShoppingList.samples, onLoadLists: { recorder.record() })
+		let viewModel = ListsViewModel(listsDataService: service)
+		recorder.viewModel = viewModel
+
+		await viewModel.loadLists()
+
+		#expect(recorder.wasLoading)
+		#expect(!viewModel.isLoading)
+	}
+
+	@Test func failedLoadingEndsLoading() async {
+		let recorder = LoadingRecorder()
+		let service = ListsDataServiceStub(error: CancellationError(), onLoadLists: { recorder.record() })
+		let viewModel = ListsViewModel(listsDataService: service)
+		recorder.viewModel = viewModel
+
+		await viewModel.loadLists()
+
+		#expect(recorder.wasLoading)
+		#expect(!viewModel.isLoading)
 	}
 
 	@Test func loadListsTakesListsFromService() async {
@@ -348,6 +406,18 @@ struct ListsViewModelTests {
 		await viewModel.confirmDeleteList()
 
 		#expect(viewModel.lists == ShoppingList.samples)
+	}
+
+	// MARK: - Detale listy
+
+	@Test func listDetailViewModelGetsOnlyListID() {
+		let viewModel = ListsViewModel(listsDataService: ListsDataServiceStub(lists: ShoppingList.samples))
+		let listID = ShoppingList.samples[1].id
+
+		let detailViewModel = viewModel.makeListDetailViewModel(listID: listID)
+
+		#expect(detailViewModel.listID == listID)
+		#expect(detailViewModel.list == nil)
 	}
 
 }

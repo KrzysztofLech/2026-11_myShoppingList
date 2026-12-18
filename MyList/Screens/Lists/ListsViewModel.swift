@@ -9,6 +9,9 @@ final class ListsViewModel {
 
 	private(set) var lists: [ShoppingList] = []
 
+	/// Czy trwa pobieranie list z serwisu.
+	private(set) var isLoading = false
+
 	/// Czy pokazać popup z polem na nazwę nowej listy.
 	var isNewListAlertPresented = false
 
@@ -40,6 +43,9 @@ final class ListsViewModel {
 
 	/// Pobiera listy główne z serwisu; przy błędzie zostawia dotychczasowe listy.
 	func loadLists() async {
+		isLoading = true
+		defer { isLoading = false }
+
 		do {
 			lists = try await listsDataService.mainLists()
 		} catch {
@@ -141,9 +147,10 @@ final class ListsViewModel {
 
 	// MARK: - Detale listy
 
-	/// Tworzy ViewModel ekranu detali dla wybranej listy; dane listy są przekazywane bezpośrednio.
-	func makeListDetailViewModel(for list: ShoppingList) -> ListDetailViewModel {
-		ListDetailViewModel(list: list, listsDataService: listsDataService)
+	/// Tworzy ViewModel ekranu detali dla wybranej listy; przekazywany jest tylko jej identyfikator,
+	/// a dane listy ekran detali pobiera sam z serwisu.
+	func makeListDetailViewModel(listID: UUID) -> ListDetailViewModel {
+		ListDetailViewModel(listID: listID, listsDataService: listsDataService)
 	}
 
 }

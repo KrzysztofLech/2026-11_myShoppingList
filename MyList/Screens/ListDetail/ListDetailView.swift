@@ -16,8 +16,13 @@ struct ListDetailView: View {
 
 	var body: some View {
 		itemsContent
-			.navigationTitle(viewModel.list.name)
+			// Śliwkowa poświata, ta sama co na ekranie list – także przy pustej liście i ładowaniu.
+			.background { GlowBackground() }
+			.navigationTitle(viewModel.title)
 			.navigationBarTitleDisplayMode(.inline)
+			.task {
+				await viewModel.loadList()
+			}
 			.toolbar {
 				sublistToolbarItems
 			}
@@ -106,7 +111,11 @@ struct ListDetailView: View {
 
 	@ViewBuilder
 	private var itemsContent: some View {
-		if viewModel.items.isEmpty {
+		// Systemowy wskaźnik pobierania, dopóki lista nie przyjdzie z serwisu.
+		if viewModel.isLoading && viewModel.list == nil {
+			ProgressView()
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+		} else if viewModel.items.isEmpty {
 			EmptyListPlaceholder()
 		} else {
 			ScrollViewReader { proxy in
@@ -120,6 +129,8 @@ struct ListDetailView: View {
 				.reorderContainer(for: ShoppingItem.self) { difference in
 					moveItems(difference)
 				}
+				// Systemowe tło listy ukryte, żeby było widać śliwkowe tło ekranu.
+				.scrollContentBackground(.hidden)
 				// Mniejszy górny margines listy – pierwsza pozycja bliżej paska sublist.
 				.contentMargins(.vertical, 8, for: .scrollContent)
 				// Przewinięcie listy palcem chowa klawiaturę – poza edycją pozycji. Klawiatura wysuwa się,
@@ -372,12 +383,16 @@ struct ListDetailView: View {
 
 #Preview {
 	NavigationStack {
-		ListDetailView(viewModel: ListDetailViewModel(list: ShoppingList.samples[0], listsDataService: ListsDataServiceImp()))
+		ListDetailView(
+			viewModel: ListDetailViewModel(listID: ShoppingList.samples[0].id, listsDataService: ListsDataServiceImp())
+		)
 	}
 }
 
 #Preview("Empty") {
 	NavigationStack {
-		ListDetailView(viewModel: ListDetailViewModel(list: ShoppingList.samples[2], listsDataService: ListsDataServiceImp()))
+		ListDetailView(
+			viewModel: ListDetailViewModel(listID: ShoppingList.samples[2].id, listsDataService: ListsDataServiceImp())
+		)
 	}
 }

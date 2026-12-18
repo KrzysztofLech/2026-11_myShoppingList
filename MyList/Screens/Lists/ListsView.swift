@@ -19,14 +19,25 @@ struct ListsView: View {
 					}
 				}
 			}
+			// Śliwkowa poświata zamiast systemowej szarości – białe wiersze odcinają się od tła.
+			.scrollContentBackground(.hidden)
+			.background { GlowBackground() }
+			// Systemowy wskaźnik pobierania, dopóki pierwsze listy nie przyjdą z serwisu; przy ponownym
+			// pobieraniu (np. po powrocie z detali) widoczne listy zostają bez wskaźnika.
+			.overlay {
+				if viewModel.isLoading && viewModel.lists.isEmpty {
+					ProgressView()
+				}
+			}
 			// Przycisk poza listą, przypięty do dołu ekranu – widoczny niezależnie od przewinięcia.
 			.safeAreaInset(edge: .bottom) {
 				addListButton
 			}
 			.ignoresSafeArea(.keyboard, edges: .bottom)
 			.navigationTitle(.listsTitle)
-			.navigationDestination(for: ShoppingList.self) { list in
-				ListDetailView(viewModel: viewModel.makeListDetailViewModel(for: list))
+			// Nawigacja po identyfikatorze listy – ekran detali sam pobiera jej aktualne dane z serwisu.
+			.navigationDestination(for: ShoppingList.ID.self) { listID in
+				ListDetailView(viewModel: viewModel.makeListDetailViewModel(listID: listID))
 			}
 			.task {
 				await viewModel.loadLists()
@@ -77,7 +88,7 @@ struct ListsView: View {
 	// MARK: - Wiersz listy
 
 	private func listRow(_ list: ShoppingList) -> some View {
-		NavigationLink(list.name, value: list)
+		NavigationLink(list.name, value: list.id)
 			.swipeActions {
 				deleteListButton(list)
 				renameListButton(list)

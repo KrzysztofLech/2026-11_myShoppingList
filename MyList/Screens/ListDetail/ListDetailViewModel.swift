@@ -7,7 +7,19 @@ import Observation
 @Observable
 final class ListDetailViewModel {
 
-	private(set) var list: ShoppingList
+	/// Identyfikator wyświetlanej listy głównej – ekran dostaje tylko jego, a dane listy pobiera z serwisu.
+	let listID: UUID
+
+	/// Wyświetlana lista; `nil`, dopóki nie zostanie pobrana z serwisu.
+	private(set) var list: ShoppingList?
+
+	/// Czy trwa pobieranie listy z serwisu.
+	private(set) var isLoading = false
+
+	/// Tytuł ekranu – nazwa listy; pusty, dopóki lista nie zostanie pobrana.
+	var title: String {
+		list?.name ?? ""
+	}
 
 	/// Identyfikator wybranej sublisty; `nil`, gdy pokazywane są pozycje listy głównej.
 	private(set) var selectedSublistID: UUID?
@@ -15,16 +27,16 @@ final class ListDetailViewModel {
 	/// Pozycje wybranej sublisty albo, gdy żadna nie jest wybrana, pozycje listy głównej – w kolejności
 	/// według `sortOrder`.
 	var items: [ShoppingItem] {
-		(selectedSublist?.items ?? list.items).sortedForDisplay()
+		(selectedSublist?.items ?? list?.items ?? []).sortedForDisplay()
 	}
 
 	/// Wybrana sublista; `nil`, gdy pokazywane są pozycje listy głównej.
 	var selectedSublist: ShoppingList? {
-		list.sublists.first { $0.id == selectedSublistID }
+		list?.sublists.first { $0.id == selectedSublistID }
 	}
 
 	var sublists: [ShoppingList] {
-		list.sublists
+		list?.sublists ?? []
 	}
 
 	/// Czy pokazać popup z polem na nazwę nowej sublisty.
@@ -58,7 +70,7 @@ final class ListDetailViewModel {
 
 	/// Nazwa listy, do której trafi nowa pozycja: wybranej sublisty albo listy głównej.
 	var newItemTargetName: String {
-		selectedSublist?.name ?? list.name
+		selectedSublist?.name ?? title
 	}
 
 	/// Czy wpisana nazwa pozwala dodać lub zapisać pozycję (niepusta po obcięciu spacji).
@@ -68,9 +80,23 @@ final class ListDetailViewModel {
 
 	private let listsDataService: any ListsDataService
 
-	init(list: ShoppingList, listsDataService: any ListsDataService) {
-		self.list = list
+	init(listID: UUID, listsDataService: any ListsDataService) {
+		self.listID = listID
 		self.listsDataService = listsDataService
+	}
+
+	// MARK: - Pobieranie listy
+
+	/// Pobiera listę z serwisu; przy błędzie zostawia dotychczasowe dane.
+	func loadList() async {
+		isLoading = true
+		defer { isLoading = false }
+
+		do {
+			list = try await listsDataService.list(id: listID)
+		} catch {
+			AppLogger.error("Loading list failed: \(error)")
+		}
 	}
 
 	// MARK: - Sublisty
@@ -108,10 +134,10 @@ final class ListDetailViewModel {
 		guard let selectedSublist, !name.isEmpty, name != selectedSublist.name else { return }
 
 		do {
-			try await listsDataService.renameSublist(id: selectedSublist.id, name: name, listID: list.id)
-			guard let index = list.sublists.firstIndex(where: { $0.id == selectedSublist.id }) else { return }
+			try await listsDataService.renameSublist(id: selectedSublist.id, name: name, listID: listID)
+			guard let index = list?.sublists.firstIndex(where: { $0.id == selectedSublist.id }) else { return }
 
-			list.sublists[index].name = name
+			list?.sublists[index].name = name
 		} catch {
 			AppLogger.error("Renaming sublist failed: \(error)")
 		}
@@ -132,8 +158,8 @@ final class ListDetailViewModel {
 		guard let selectedSublist else { return }
 
 		do {
-			try await listsDataService.deleteSublist(id: selectedSublist.id, listID: list.id)
-			list.sublists.removeAll { $0.id == selectedSublist.id }
+			try await listsDataService.deleteSublist(id: selectedSublist.id, listID: listID)
+			list?.sublists.removeAll { $0.id == selectedSublist.id }
 			selectedSublistID = nil
 		} catch {
 			AppLogger.error("Deleting sublist failed: \(error)")
@@ -156,8 +182,8 @@ final class ListDetailViewModel {
 		guard !name.isEmpty else { return }
 
 		do {
-			let sublist = try await listsDataService.createSublist(name: name, listID: list.id)
-			list.sublists.append(sublist)
+			let sublist = try await listsDataService.createSublist(name: name, listID: listID)
+			list?.sublists.append(sublist)
 			cancelItemEditing()
 			selectedSublistID = sublist.id
 		} catch {
@@ -184,14 +210,14 @@ final class ListDetailViewModel {
 		// Cel zapamiętany przed wywołaniem serwisu – wybór sublisty może się zmienić w trakcie.
 		let sublistID = selectedSublistID
 		do {
-			let item = try await listsDataService.createItem(name: name, listID: list.id, sublistID: sublistID)
+			let item = try await listsDataService.createItem(name: name, listID: listID, sublistID: sublistID)
 			newItemName = ""
 			if let sublistID {
-				guard let index = list.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
+				guard let index = list?.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
 
-				list.sublists[index].items.append(item)
+				list?.sublists[index].items.append(item)
 			} else {
-				list.items.append(item)
+				list?.items.append(item)
 			}
 			lastAddedItemID = item.id
 		} catch {
@@ -241,7 +267,7 @@ final class ListDetailViewModel {
 			let item = try await listsDataService.renameItem(
 				id: editingItemID,
 				name: name,
-				listID: list.id,
+				listID: listID,
 				sublistID: sublistID
 			)
 			replace(item, sublistID: sublistID)
@@ -264,7 +290,7 @@ final class ListDetailViewModel {
 			let checkedItem = try await listsDataService.setItemChecked(
 				!item.isChecked,
 				id: item.id,
-				listID: list.id,
+				listID: listID,
 				sublistID: sublistID
 			)
 			replace(checkedItem, sublistID: sublistID)
@@ -283,7 +309,7 @@ final class ListDetailViewModel {
 		// Miejsce pozycji zapamiętane przed wywołaniem serwisu – wybór sublisty może się zmienić w trakcie.
 		let sublistID = selectedSublistID
 		do {
-			try await listsDataService.deleteItem(id: item.id, listID: list.id, sublistID: sublistID)
+			try await listsDataService.deleteItem(id: item.id, listID: listID, sublistID: sublistID)
 			removeItem(id: item.id, sublistID: sublistID)
 			if isEditing(item) {
 				cancelItemEditing()
@@ -321,7 +347,7 @@ final class ListDetailViewModel {
 			let changedItems = try await listsDataService.moveItems(
 				ids: ids,
 				beforeItemID: beforeItemID,
-				listID: list.id,
+				listID: listID,
 				sublistID: sublistID
 			)
 			for item in changedItems {
@@ -338,11 +364,11 @@ final class ListDetailViewModel {
 	/// Ustawia pozycje listy głównej albo wskazanej sublisty.
 	private func setItems(_ items: [ShoppingItem], sublistID: UUID?) {
 		if let sublistID {
-			guard let sublistIndex = list.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
+			guard let sublistIndex = list?.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
 
-			list.sublists[sublistIndex].items = items
+			list?.sublists[sublistIndex].items = items
 		} else {
-			list.items = items
+			list?.items = items
 		}
 	}
 
@@ -355,26 +381,26 @@ final class ListDetailViewModel {
 	/// Usuwa pozycję z listy głównej albo ze wskazanej sublisty.
 	private func removeItem(id: UUID, sublistID: UUID?) {
 		if let sublistID {
-			guard let sublistIndex = list.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
+			guard let sublistIndex = list?.sublists.firstIndex(where: { $0.id == sublistID }) else { return }
 
-			list.sublists[sublistIndex].items.removeAll { $0.id == id }
+			list?.sublists[sublistIndex].items.removeAll { $0.id == id }
 		} else {
-			list.items.removeAll { $0.id == id }
+			list?.items.removeAll { $0.id == id }
 		}
 	}
 
 	/// Podmienia pozycję o tym samym identyfikatorze w liście głównej albo we wskazanej subliście.
 	private func replace(_ item: ShoppingItem, sublistID: UUID?) {
 		if let sublistID {
-			guard let sublistIndex = list.sublists.firstIndex(where: { $0.id == sublistID }),
-				let index = list.sublists[sublistIndex].items.firstIndex(where: { $0.id == item.id })
+			guard let sublistIndex = list?.sublists.firstIndex(where: { $0.id == sublistID }),
+				let index = list?.sublists[sublistIndex].items.firstIndex(where: { $0.id == item.id })
 			else { return }
 
-			list.sublists[sublistIndex].items[index] = item
+			list?.sublists[sublistIndex].items[index] = item
 		} else {
-			guard let index = list.items.firstIndex(where: { $0.id == item.id }) else { return }
+			guard let index = list?.items.firstIndex(where: { $0.id == item.id }) else { return }
 
-			list.items[index] = item
+			list?.items[index] = item
 		}
 	}
 

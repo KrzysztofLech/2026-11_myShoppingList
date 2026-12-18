@@ -7,6 +7,9 @@ import Foundation
 nonisolated protocol ListsDataService: Sendable {
 	func mainLists() async throws -> [ShoppingList]
 
+	/// Zwraca listę główną o podanym identyfikatorze – z jej pozycjami i sublistami.
+	func list(id: UUID) async throws -> ShoppingList
+
 	/// Tworzy nową listę główną o podanej nazwie i dopisuje ją na koniec list głównych.
 	func createList(name: String) async throws -> ShoppingList
 
@@ -59,6 +62,14 @@ actor ListsDataServiceImp: ListsDataService {
 
 	func mainLists() async throws -> [ShoppingList] {
 		lists
+	}
+
+	func list(id: UUID) async throws -> ShoppingList {
+		guard let list = lists.first(where: { $0.id == id }) else {
+			throw ListsDataServiceError.listNotFound(id: id)
+		}
+
+		return list
 	}
 
 	func createList(name: String) async throws -> ShoppingList {
