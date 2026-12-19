@@ -21,6 +21,33 @@ final class ListDetailViewModel {
 		list?.name ?? ""
 	}
 
+	/// Pozycje, których dotyczą liczniki w tytule: wybranej sublisty albo, gdy żadna nie jest wybrana,
+	/// listy głównej razem ze wszystkimi sublistami.
+	private var countedItems: [ShoppingItem] {
+		if let selectedSublist {
+			return selectedSublist.items
+		}
+		guard let list else { return [] }
+
+		return list.items + list.sublists.flatMap(\.items)
+	}
+
+	/// Liczba nieodhaczonych pozycji – pierwsza liczba w tytule.
+	var uncheckedItemsCount: Int {
+		countedItems.count { !$0.isChecked }
+	}
+
+	/// Liczba wszystkich pozycji – druga liczba w tytule.
+	var totalItemsCount: Int {
+		countedItems.count
+	}
+
+	/// Czy pokazać liczniki w tytule – nie przy liście (lub wybranej subliście) bez pozycji
+	/// ani przed pobraniem listy.
+	var showsItemsCount: Bool {
+		totalItemsCount > 0
+	}
+
 	/// Identyfikator wybranej sublisty; `nil`, gdy pokazywane są pozycje listy głównej.
 	private(set) var selectedSublistID: UUID?
 

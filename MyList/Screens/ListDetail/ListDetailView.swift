@@ -18,7 +18,7 @@ struct ListDetailView: View {
 		itemsContent
 			// Śliwkowa poświata, ta sama co na ekranie list – także przy pustej liście i ładowaniu.
 			.background { GlowBackground() }
-			.navigationTitle(viewModel.title)
+			.navigationTitle(navigationTitle)
 			.navigationBarTitleDisplayMode(.inline)
 			.task {
 				await viewModel.loadList()
@@ -88,6 +88,16 @@ struct ListDetailView: View {
 			) {
 				await viewModel.confirmDeleteSublist()
 			}
+	}
+
+	// MARK: - Tytuł
+
+	/// Nazwa listy z liczbą nieodhaczonych i wszystkich pozycji (wybranej sublisty albo całej listy).
+	/// Bez pozycji – sama nazwa; pusty, dopóki lista nie zostanie pobrana.
+	private var navigationTitle: Text {
+		guard viewModel.showsItemsCount else { return Text(verbatim: viewModel.title) }
+
+		return Text(.listDetailTitle(viewModel.title, viewModel.uncheckedItemsCount, viewModel.totalItemsCount))
 	}
 
 	// MARK: - Przyciski sublisty w pasku nawigacji

@@ -358,6 +358,23 @@
         }
       }
     },
+    "listDetail.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$lld of %3$lld)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$lld z %3$lld)"
+          }
+        }
+      }
+    },
     "listDetail.uncheckItem" : {
       "extractionState" : "manual",
       "localizations" : {

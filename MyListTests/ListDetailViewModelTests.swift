@@ -810,4 +810,83 @@ struct ListDetailViewModelTests {
 		#expect(viewModel.items == [second, first])
 	}
 
+	// MARK: - Liczniki pozycji w tytule
+
+	/// Lista z jedną odhaczoną i jedną nieodhaczoną pozycją oraz sublistami z 3 (1 odhaczona) i 0 pozycjami.
+	private func makeCountedList() -> ShoppingList {
+		let date = Date()
+		func item(_ name: String, isChecked: Bool) -> ShoppingItem {
+			ShoppingItem(name: name, createdAt: date, updatedAt: date, isChecked: isChecked)
+		}
+		let sublist = ShoppingList(
+			name: "Warzywa",
+			createdAt: date,
+			items: [item("Marchew", isChecked: false), item("Cebula", isChecked: true), item("Por", isChecked: false)]
+		)
+		let emptySublist = ShoppingList(name: "Pusta", createdAt: date)
+		return ShoppingList(
+			name: "Zakupy",
+			createdAt: date,
+			items: [item("Mleko", isChecked: false), item("Chleb", isChecked: true)],
+			sublists: [sublist, emptySublist]
+		)
+	}
+
+	@Test func countsAreZeroBeforeLoading() {
+		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: ListsDataServiceImp())
+
+		#expect(viewModel.uncheckedItemsCount == 0)
+		#expect(viewModel.totalItemsCount == 0)
+		#expect(!viewModel.showsItemsCount)
+	}
+
+	@Test func countsSumMainListAndAllSublistsWhenNoSublistSelected() async {
+		let viewModel = await makeViewModel(service: ListsDataServiceStub(storedList: makeCountedList()))
+
+		#expect(viewModel.uncheckedItemsCount == 3)
+		#expect(viewModel.totalItemsCount == 5)
+		#expect(viewModel.showsItemsCount)
+	}
+
+	@Test func countsOnlySelectedSublistItems() async {
+		let countedList = makeCountedList()
+		let viewModel = await makeViewModel(service: ListsDataServiceStub(storedList: countedList))
+
+		viewModel.sublistTapped(countedList.sublists[0])
+
+		#expect(viewModel.uncheckedItemsCount == 2)
+		#expect(viewModel.totalItemsCount == 3)
+	}
+
+	@Test func countsAreZeroForEmptySublist() async {
+		let countedList = makeCountedList()
+		let viewModel = await makeViewModel(service: ListsDataServiceStub(storedList: countedList))
+
+		viewModel.sublistTapped(countedList.sublists[1])
+
+		#expect(viewModel.uncheckedItemsCount == 0)
+		#expect(viewModel.totalItemsCount == 0)
+		#expect(!viewModel.showsItemsCount)
+	}
+
+	@Test func countsAreHiddenForListWithoutItems() async {
+		let emptyList = ShoppingList(name: "Pusta", createdAt: Date())
+		let viewModel = await makeViewModel(service: ListsDataServiceStub(storedList: emptyList))
+
+		#expect(viewModel.totalItemsCount == 0)
+		#expect(!viewModel.showsItemsCount)
+	}
+
+	@Test func checkingItemUpdatesCounts() async throws {
+		let viewModel = await makeViewModel(service: ListsDataServiceImp())
+		let item = try #require(list.items.first { !$0.isChecked })
+		let uncheckedCount = viewModel.uncheckedItemsCount
+		let totalCount = viewModel.totalItemsCount
+
+		await viewModel.itemSwipedRight(item)
+
+		#expect(viewModel.uncheckedItemsCount == uncheckedCount - 1)
+		#expect(viewModel.totalItemsCount == totalCount)
+	}
+
 }

@@ -90,6 +90,11 @@ Logika po ekranie startowym:
 ### 3. Ekran z detalami listy
 
 - Otwierany dotknięciem listy na ekranie list; dane listy są przekazywane z ekranu list.
+- Tytuł ekranu to nazwa listy z licznikiem pozycji w formacie „(nieodhaczone z wszystkich)”, np. „Zakupy (2 z 10)”, po angielsku „Zakupy (2 of 10)”.
+  - Gdy żadna sublista nie jest wybrana, licznik sumuje pozycje listy głównej i wszystkich jej sublist.
+  - Gdy wybrana jest sublista, licznik dotyczy tylko jej pozycji.
+  - Gdy liczone pozycje nie istnieją (pusta lista albo pusta wybrana sublista), tytuł pokazuje samą nazwę listy, bez licznika.
+  - Licznik zmienia się od razu po dodaniu, odhaczeniu lub usunięciu pozycji.
 - Domyślnie pokazuje pozycje listy głównej (w v1 tylko nazwa); odhaczona pozycja zostaje na miejscu, wyszarzona.
 - Gdy lista nie ma pozycji, w miejscu listy pozycji pokazuje się grafika (komponent `EmptyListPlaceholder`; roboczo ikona, docelowa grafika z projektem w Figma).
 - Na dole ekranu, pod listą pozycji, przewijany poziomo pasek z przyciskami sublist. Dotknięcie przycisku sublisty zastępuje pozycje listy głównej pozycjami tej sublisty (bez przechodzenia na nowy ekran).
