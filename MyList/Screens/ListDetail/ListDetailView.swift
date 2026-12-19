@@ -213,9 +213,7 @@ struct ListDetailView: View {
 
 	/// Dwukrotne dotknięcie wiersza włącza edycję pozycji w polu na dole ekranu; edytowany wiersz jest podświetlony.
 	private func itemRow(_ item: ShoppingItem) -> some View {
-		Text(item.name)
-			.foregroundStyle(item.isChecked ? .secondary : .primary)
-			.frame(maxWidth: .infinity, alignment: .leading)
+		ShoppingItemLabel(name: item.name, isChecked: item.isChecked)
 			.contentShape(.rect)	// Dotknięcie działa na całej szerokości wiersza, nie tylko na tekście.
 			.onTapGesture(count: 2) {	// Przytrzymanie zostaje dla przeciągania pozycji.
 				editItem(item)

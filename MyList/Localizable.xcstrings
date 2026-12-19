@@ -664,6 +664,24 @@
         }
       }
     },
+    "shoppingItemLabel.checked" : {
+      "comment" : "Accessibility value of a checked shopping item row (VoiceOver reads e.g. 'Milk, checked').",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Odhaczone"
+          }
+        }
+      }
+    },
     "splash.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -682,5 +700,5 @@
       }
     }
   },
-  "version" : "1.1"
+  "version" : "1.3"
 }
