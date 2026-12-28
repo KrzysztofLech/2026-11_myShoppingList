@@ -128,9 +128,9 @@ struct ListsView: View {
 }
 
 #Preview {
-	ListsView(viewModel: ListsViewModel(listsDataService: ListsDataServiceImp()))
+	ListsView(viewModel: ListsViewModel(listsDataService: ListsDataServiceImp.preview))
 }
 
 #Preview("Empty") {
-	ListsView(viewModel: ListsViewModel(listsDataService: ListsDataServiceImp()))
+	ListsView(viewModel: ListsViewModel(listsDataService: ListsDataServiceImp.preview(lists: [])))
 }

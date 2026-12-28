@@ -119,8 +119,8 @@ struct ListDetailViewModelTests {
 
 	// MARK: - Pobieranie listy
 
-	@Test func listIsEmptyBeforeLoading() {
-		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: ListsDataServiceImp())
+	@Test func listIsEmptyBeforeLoading() throws {
+		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: try makeListsDataService())
 
 		#expect(viewModel.list == nil)
 		#expect(!viewModel.isLoading)
@@ -141,8 +141,8 @@ struct ListDetailViewModelTests {
 		#expect(!viewModel.isLoading)
 	}
 
-	@Test func loadListFetchesListByIDFromService() async {
-		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: ListsDataServiceImp())
+	@Test func loadListFetchesListByIDFromService() async throws {
+		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: try makeListsDataService())
 
 		await viewModel.loadList()
 
@@ -153,7 +153,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func loadListShowsCurrentServiceData() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let item = try await service.createItem(name: "Ser", listID: list.id, sublistID: nil)
 		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: service)
 
@@ -162,8 +162,8 @@ struct ListDetailViewModelTests {
 		#expect(viewModel.items.last == item)
 	}
 
-	@Test func failedLoadingLeavesNoList() async {
-		let viewModel = ListDetailViewModel(listID: UUID(), listsDataService: ListsDataServiceImp())
+	@Test func failedLoadingLeavesNoList() async throws {
+		let viewModel = ListDetailViewModel(listID: UUID(), listsDataService: try makeListsDataService())
 
 		await viewModel.loadList()
 
@@ -245,7 +245,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func createSublistAppendsTrimmedSublistToViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		viewModel.newSublistName = "  Biedronka  "
 
@@ -258,7 +258,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func createSublistSelectsNewSublistWithNoItems() async throws {
-		let viewModel = await makeViewModel(service: ListsDataServiceImp())
+		let viewModel = await makeViewModel(service: try makeListsDataService())
 		viewModel.sublistTapped(list.sublists[0])
 		viewModel.itemDoubleTapped(list.sublists[0].items[0])
 		viewModel.newSublistName = "Biedronka"
@@ -313,7 +313,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func renameSublistSavesTrimmedNameInViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let sublist = list.sublists[0]
 		viewModel.sublistTapped(sublist)
@@ -368,7 +368,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func confirmDeleteSublistRemovesItAndShowsMainListItems() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let sublist = list.sublists[0]
 		viewModel.sublistTapped(sublist)
@@ -420,7 +420,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func addItemAppendsTrimmedItemToMainListAndClearsField() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		viewModel.newItemName = "  Ser  "
 
@@ -435,7 +435,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func addItemAppendsItemToSelectedSublistOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let sublist = list.sublists[0]
 		viewModel.sublistTapped(sublist)
@@ -505,7 +505,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func saveEditedItemRenamesMainListItemInViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let item = list.items[0]
 		viewModel.itemDoubleTapped(item)
@@ -523,7 +523,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func saveEditedItemRenamesItemInSelectedSublistOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let sublist = list.sublists[0]
 		viewModel.sublistTapped(sublist)
@@ -608,7 +608,7 @@ struct ListDetailViewModelTests {
 	// MARK: - Odhaczanie pozycji
 
 	@Test func swipingUncheckedMainListItemChecksItInViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let item = try #require(list.items.first { !$0.isChecked })
 
@@ -622,7 +622,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func swipingCheckedItemUnchecksIt() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let item = try #require(list.items.first { $0.isChecked })
 
@@ -634,7 +634,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func swipingSublistItemChangesOnlySelectedSublist() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let sublist = list.sublists[0]
 		let item = sublist.items[0]
@@ -669,7 +669,7 @@ struct ListDetailViewModelTests {
 	// MARK: - Usuwanie pozycji
 
 	@Test func swipingLeftRemovesMainListItemFromViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let item = list.items[0]
 
@@ -682,7 +682,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func swipingLeftRemovesItemFromSelectedSublistOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let sublist = list.sublists[0]
 		viewModel.sublistTapped(sublist)
@@ -735,7 +735,7 @@ struct ListDetailViewModelTests {
 	// MARK: - Zmiana kolejności pozycji
 
 	@Test func movingItemReordersMainListInViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let items = list.items
 
@@ -769,7 +769,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func movingItemReordersSelectedSublistOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = await makeViewModel(service: service)
 		let sublist = list.sublists[1]
 		viewModel.sublistTapped(sublist)
@@ -832,8 +832,8 @@ struct ListDetailViewModelTests {
 		)
 	}
 
-	@Test func countsAreZeroBeforeLoading() {
-		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: ListsDataServiceImp())
+	@Test func countsAreZeroBeforeLoading() throws {
+		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: try makeListsDataService())
 
 		#expect(viewModel.uncheckedItemsCount == 0)
 		#expect(viewModel.totalItemsCount == 0)
@@ -878,7 +878,7 @@ struct ListDetailViewModelTests {
 	}
 
 	@Test func checkingItemUpdatesCounts() async throws {
-		let viewModel = await makeViewModel(service: ListsDataServiceImp())
+		let viewModel = await makeViewModel(service: try makeListsDataService())
 		let item = try #require(list.items.first { !$0.isChecked })
 		let uncheckedCount = viewModel.uncheckedItemsCount
 		let totalCount = viewModel.totalItemsCount

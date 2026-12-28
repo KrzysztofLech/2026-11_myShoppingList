@@ -40,27 +40,28 @@ struct RootViewModelTests {
 	}
 
 	/// Tworzy ViewModel bez minimalnego czasu ekranu startowego, żeby testy nie czekały.
+	/// Bez `listsDataService` – serwis z przykładowymi listami na nowym magazynie w pamięci.
 	private func makeViewModel(
 		_ startupService: any StartupService = StartupServiceStub(),
-		listsDataService: any ListsDataService = ListsDataServiceImp(),
+		listsDataService: (any ListsDataService)? = nil,
 		minimumSplashDuration: Duration = .zero
-	) -> RootViewModel {
+	) throws -> RootViewModel {
 		RootViewModel(
 			startupService: startupService,
-			listsDataService: listsDataService,
+			listsDataService: try listsDataService ?? makeListsDataService(),
 			minimumSplashDuration: minimumSplashDuration
 		)
 	}
 
-	@Test func initialRouteIsSplash() {
-		let viewModel = makeViewModel()
+	@Test func initialRouteIsSplash() throws {
+		let viewModel = try makeViewModel()
 
 		#expect(viewModel.route == .splash)
 		#expect(viewModel.isICloudAlertPresented == false)
 	}
 
-	@Test func startSwitchesToListsWhenICloudAccountIsAvailable() async {
-		let viewModel = makeViewModel()
+	@Test func startSwitchesToListsWhenICloudAccountIsAvailable() async throws {
+		let viewModel = try makeViewModel()
 
 		await viewModel.start()
 
@@ -68,8 +69,8 @@ struct RootViewModelTests {
 		#expect(viewModel.isICloudAlertPresented == false)
 	}
 
-	@Test func startShowsAlertWhenICloudAccountIsUnavailable() async {
-		let viewModel = makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
+	@Test func startShowsAlertWhenICloudAccountIsUnavailable() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
 
 		await viewModel.start()
 
@@ -77,8 +78,8 @@ struct RootViewModelTests {
 		#expect(viewModel.isICloudAlertPresented)
 	}
 
-	@Test func failedICloudAccountCheckShowsAlert() async {
-		let viewModel = makeViewModel(StartupServiceStub(error: CancellationError()))
+	@Test func failedICloudAccountCheckShowsAlert() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(error: CancellationError()))
 
 		await viewModel.start()
 
@@ -86,9 +87,9 @@ struct RootViewModelTests {
 		#expect(viewModel.isICloudAlertPresented)
 	}
 
-	@Test func startKeepsSplashForAtLeastMinimumDuration() async {
+	@Test func startKeepsSplashForAtLeastMinimumDuration() async throws {
 		let minimumSplashDuration: Duration = .milliseconds(50)
-		let viewModel = makeViewModel(minimumSplashDuration: minimumSplashDuration)
+		let viewModel = try makeViewModel(minimumSplashDuration: minimumSplashDuration)
 		let clock = ContinuousClock()
 
 		let elapsed = await clock.measure {
@@ -99,8 +100,8 @@ struct RootViewModelTests {
 		#expect(viewModel.route == .lists)
 	}
 
-	@Test func continueWithoutICloudSwitchesToLists() async {
-		let viewModel = makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
+	@Test func continueWithoutICloudSwitchesToLists() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
 		await viewModel.start()
 
 		viewModel.continueWithoutICloud()
@@ -108,8 +109,8 @@ struct RootViewModelTests {
 		#expect(viewModel.route == .lists)
 	}
 
-	@Test func signInToICloudKeepsSplash() async {
-		let viewModel = makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
+	@Test func signInToICloudKeepsSplash() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
 		await viewModel.start()
 
 		viewModel.signInToICloud()
@@ -117,9 +118,9 @@ struct RootViewModelTests {
 		#expect(viewModel.route == .splash)
 	}
 
-	@Test func returningFromSettingsSignedInSwitchesToLists() async {
+	@Test func returningFromSettingsSignedInSwitchesToLists() async throws {
 		let startupService = ChangingStartupServiceStub(iCloudAccountAvailable: false)
-		let viewModel = makeViewModel(startupService)
+		let viewModel = try makeViewModel(startupService)
 		await viewModel.start()
 		viewModel.signInToICloud()
 		viewModel.isICloudAlertPresented = false
@@ -131,8 +132,8 @@ struct RootViewModelTests {
 		#expect(viewModel.isICloudAlertPresented == false)
 	}
 
-	@Test func returningFromSettingsStillSignedOutShowsAlertAgain() async {
-		let viewModel = makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
+	@Test func returningFromSettingsStillSignedOutShowsAlertAgain() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
 		await viewModel.start()
 		viewModel.signInToICloud()
 		viewModel.isICloudAlertPresented = false
@@ -143,9 +144,9 @@ struct RootViewModelTests {
 		#expect(viewModel.isICloudAlertPresented)
 	}
 
-	@Test func becomingActiveWithoutSignInDoesNotRecheckAccount() async {
+	@Test func becomingActiveWithoutSignInDoesNotRecheckAccount() async throws {
 		let startupService = ChangingStartupServiceStub(iCloudAccountAvailable: false)
-		let viewModel = makeViewModel(startupService)
+		let viewModel = try makeViewModel(startupService)
 		await viewModel.start()
 
 		await startupService.setICloudAccountAvailable(true)
@@ -154,9 +155,9 @@ struct RootViewModelTests {
 		#expect(viewModel.route == .splash)
 	}
 
-	@Test func listsViewModelLoadsListsFromInjectedService() async {
+	@Test func listsViewModelLoadsListsFromInjectedService() async throws {
 		let lists = Array(ShoppingList.samples.prefix(1))
-		let viewModel = makeViewModel(listsDataService: ListsDataServiceImp(lists: lists))
+		let viewModel = try makeViewModel(listsDataService: makeListsDataService(lists: lists))
 		let listsViewModel = viewModel.makeListsViewModel()
 
 		await listsViewModel.loadLists()

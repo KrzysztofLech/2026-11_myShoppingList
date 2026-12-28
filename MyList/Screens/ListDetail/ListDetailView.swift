@@ -392,7 +392,10 @@ struct ListDetailView: View {
 #Preview {
 	NavigationStack {
 		ListDetailView(
-			viewModel: ListDetailViewModel(listID: ShoppingList.samples[0].id, listsDataService: ListsDataServiceImp())
+			viewModel: ListDetailViewModel(
+				listID: ShoppingList.samples[0].id,
+				listsDataService: ListsDataServiceImp.preview
+			)
 		)
 	}
 }
@@ -400,7 +403,10 @@ struct ListDetailView: View {
 #Preview("Empty") {
 	NavigationStack {
 		ListDetailView(
-			viewModel: ListDetailViewModel(listID: ShoppingList.samples[2].id, listsDataService: ListsDataServiceImp())
+			viewModel: ListDetailViewModel(
+				listID: ShoppingList.samples[2].id,
+				listsDataService: ListsDataServiceImp.preview
+			)
 		)
 	}
 }

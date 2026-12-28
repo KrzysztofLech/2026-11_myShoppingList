@@ -13,4 +13,7 @@ nonisolated enum ListsDataServiceError: Error {
 	/// Nie znaleziono pozycji o podanym identyfikatorze.
 	case itemNotFound(id: UUID)
 
+	/// Nie udało się zapisać zmian w magazynie danych; zawiera błąd zgłoszony przez Core Data.
+	case saveFailed(any Error)
+
 }

@@ -1,3 +1,4 @@
+import CoreData
 import Foundation
 import Testing
 
@@ -6,7 +7,7 @@ import Testing
 struct ListsDataServiceImpTests {
 
 	@Test func mainListsReturnSampleLists() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 
 		let lists = try await service.mainLists()
 
@@ -14,7 +15,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func listReturnsListWithItemsAndSublists() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 
 		let list = try await service.list(id: ShoppingList.samples[0].id)
 
@@ -22,7 +23,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func listReturnsCurrentData() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let listID = ShoppingList.samples[0].id
 
 		let sublist = try await service.createSublist(name: "Biedronka", listID: listID)
@@ -31,8 +32,8 @@ struct ListsDataServiceImpTests {
 		#expect(list.sublists.last == sublist)
 	}
 
-	@Test func gettingMissingListThrowsListNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func gettingMissingListThrowsListNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -45,7 +46,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func createListAppendsListAtEnd() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 
 		let created = try await service.createList(name: "Warzywniak")
 
@@ -55,7 +56,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func renameListChangesOnlyThatListName() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 
 		try await service.renameList(id: ShoppingList.samples[0].id, name: "Warzywniak")
 
@@ -65,8 +66,8 @@ struct ListsDataServiceImpTests {
 		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
 	}
 
-	@Test func renamingMissingListThrowsListNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func renamingMissingListThrowsListNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -79,7 +80,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func deleteListRemovesOnlyThatList() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 
 		try await service.deleteList(id: ShoppingList.samples[0].id)
 
@@ -87,8 +88,8 @@ struct ListsDataServiceImpTests {
 		#expect(lists == Array(ShoppingList.samples.dropFirst()))
 	}
 
-	@Test func deletingMissingListThrowsListNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func deletingMissingListThrowsListNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -101,7 +102,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func createSublistAppendsSublistAtEndOfThatList() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let parent = ShoppingList.samples[0]
 
 		let created = try await service.createSublist(name: "Biedronka", listID: parent.id)
@@ -112,8 +113,8 @@ struct ListsDataServiceImpTests {
 		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
 	}
 
-	@Test func creatingSublistInMissingListThrowsListNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func creatingSublistInMissingListThrowsListNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -126,7 +127,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func renameSublistChangesOnlyThatSublistName() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let parent = ShoppingList.samples[0]
 		let sublist = parent.sublists[0]
 
@@ -138,7 +139,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func deleteSublistRemovesOnlyThatSublist() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let parent = ShoppingList.samples[0]
 
 		try await service.deleteSublist(id: parent.sublists[0].id, listID: parent.id)
@@ -148,8 +149,8 @@ struct ListsDataServiceImpTests {
 		#expect(Array(lists.dropFirst()) == Array(ShoppingList.samples.dropFirst()))
 	}
 
-	@Test func deletingMissingSublistThrowsSublistNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func deletingMissingSublistThrowsSublistNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -161,8 +162,8 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
-	@Test func renamingSublistInMissingListThrowsListNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func renamingSublistInMissingListThrowsListNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -175,7 +176,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func createItemAppendsItemToMainListOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 
 		let created = try await service.createItem(name: "Ser", listID: list.id, sublistID: nil)
@@ -190,7 +191,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func createItemAppendsItemToSublistOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let sublist = list.sublists[0]
 
@@ -202,8 +203,8 @@ struct ListsDataServiceImpTests {
 		#expect(Array(lists[0].sublists.dropFirst()) == Array(list.sublists.dropFirst()))
 	}
 
-	@Test func creatingItemInMissingListThrowsListNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func creatingItemInMissingListThrowsListNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -215,8 +216,8 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
-	@Test func creatingItemInMissingSublistThrowsSublistNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func creatingItemInMissingSublistThrowsSublistNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -231,7 +232,7 @@ struct ListsDataServiceImpTests {
 	// MARK: - Zmiana nazwy pozycji
 
 	@Test func renameItemChangesMainListItemOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let item = list.items[0]
 
@@ -247,7 +248,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func renameItemChangesSublistItemOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let sublist = list.sublists[0]
 		let item = sublist.items[0]
@@ -260,8 +261,8 @@ struct ListsDataServiceImpTests {
 		#expect(Array(lists[0].sublists.dropFirst()) == Array(list.sublists.dropFirst()))
 	}
 
-	@Test func renamingMissingItemThrowsItemNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func renamingMissingItemThrowsItemNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -273,8 +274,8 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
-	@Test func renamingItemInMissingListThrowsListNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func renamingItemInMissingListThrowsListNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -290,7 +291,7 @@ struct ListsDataServiceImpTests {
 	// MARK: - Odhaczanie pozycji
 
 	@Test func setItemCheckedChecksMainListItemOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let item = try #require(list.items.first { !$0.isChecked })
 
@@ -307,7 +308,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func setItemUncheckedClearsCheckedDate() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let item = try #require(list.items.first { $0.isChecked })
 
@@ -319,7 +320,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func setItemCheckedChangesSublistItemOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let sublist = list.sublists[0]
 		let item = sublist.items[0]
@@ -337,8 +338,8 @@ struct ListsDataServiceImpTests {
 		#expect(Array(lists[0].sublists.dropFirst()) == Array(list.sublists.dropFirst()))
 	}
 
-	@Test func checkingMissingItemThrowsItemNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func checkingMissingItemThrowsItemNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -354,7 +355,7 @@ struct ListsDataServiceImpTests {
 	// MARK: - Usuwanie pozycji
 
 	@Test func deleteItemRemovesMainListItemOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 
 		try await service.deleteItem(id: list.items[0].id, listID: list.id, sublistID: nil)
@@ -366,7 +367,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func deleteItemRemovesSublistItemOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let sublist = list.sublists[0]
 
@@ -378,8 +379,8 @@ struct ListsDataServiceImpTests {
 		#expect(Array(lists[0].sublists.dropFirst()) == Array(list.sublists.dropFirst()))
 	}
 
-	@Test func deletingMissingItemThrowsItemNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func deletingMissingItemThrowsItemNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -391,8 +392,8 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
-	@Test func deletingItemInMissingSublistThrowsSublistNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func deletingItemInMissingSublistThrowsSublistNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -407,7 +408,7 @@ struct ListsDataServiceImpTests {
 	// MARK: - Zmiana kolejności pozycji
 
 	@Test func moveItemsChangesSortOrderOfMovedMainListItemOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let items = list.items
 
@@ -421,15 +422,13 @@ struct ListsDataServiceImpTests {
 		let lists = try await service.mainLists()
 		#expect(changed.map(\.id) == [items[2].id])
 		#expect(lists[0].items.sortedForDisplay().map(\.id) == [items[0].id, items[2].id, items[1].id])
-		#expect(lists[0].items[0] == items[0])
-		#expect(lists[0].items[1] == items[1])
-		#expect(lists[0].items[2] == changed[0])
+		#expect(lists[0].items.sortedForDisplay() == [items[0], changed[0], items[1]])
 		#expect(changed[0].updatedAt > items[2].updatedAt)
 		#expect(lists[0].sublists == list.sublists)
 	}
 
 	@Test func moveItemsWithoutTargetPutsItemsLast() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let items = list.items
 
@@ -445,7 +444,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func moveItemsReordersSublistItemsOnly() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let sublist = list.sublists[1]
 
@@ -463,7 +462,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func createItemAfterMoveGetsLastSortOrder() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let items = list.items
 		_ = try await service.moveItems(ids: [items[0].id], beforeItemID: nil, listID: list.id, sublistID: nil)
@@ -475,7 +474,7 @@ struct ListsDataServiceImpTests {
 	}
 
 	@Test func movingMissingItemThrowsItemNotFoundAndKeepsItems() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let list = ShoppingList.samples[0]
 		let missingID = UUID()
 
@@ -494,8 +493,8 @@ struct ListsDataServiceImpTests {
 		#expect(try await service.mainLists()[0].items == list.items)
 	}
 
-	@Test func movingItemInMissingSublistThrowsSublistNotFound() async {
-		let service = ListsDataServiceImp()
+	@Test func movingItemInMissingSublistThrowsSublistNotFound() async throws {
+		let service = try makeListsDataService()
 		let missingID = UUID()
 
 		await #expect {
@@ -509,6 +508,86 @@ struct ListsDataServiceImpTests {
 			guard case ListsDataServiceError.sublistNotFound(let id) = error else { return false }
 
 			return id == missingID
+		}
+	}
+
+	// MARK: - Zapis w magazynie
+
+	@Test func changesAreVisibleToOtherServiceOnSameStore() async throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+		let writer = ListsDataServiceImp(persistence: persistence)
+		let reader = ListsDataServiceImp(persistence: persistence)
+
+		let list = try await writer.createList(name: "Warzywniak")
+		let sublist = try await writer.createSublist(name: "Bazar", listID: list.id)
+		let item = try await writer.createItem(name: "Marchew", listID: list.id, sublistID: sublist.id)
+
+		let lists = try await reader.mainLists()
+		#expect(lists.map(\.id) == [list.id])
+		#expect(lists[0].sublists.map(\.id) == [sublist.id])
+		#expect(lists[0].sublists[0].items == [item])
+	}
+
+	@Test func deleteListRemovesItsSublistsAndItemsFromStore() async throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+		try persistence.insert([ShoppingList.samples[0]])
+		let service = ListsDataServiceImp(persistence: persistence)
+
+		try await service.deleteList(id: ShoppingList.samples[0].id)
+
+		let (listCount, itemCount) = try entityCounts(in: persistence)
+		#expect(listCount == 0)
+		#expect(itemCount == 0)
+	}
+
+	@Test func deleteSublistRemovesItsItemsAndKeepsMainListItems() async throws {
+		let list = ShoppingList.samples[0]
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+		try persistence.insert([list])
+		let service = ListsDataServiceImp(persistence: persistence)
+
+		try await service.deleteSublist(id: list.sublists[0].id, listID: list.id)
+
+		let (listCount, itemCount) = try entityCounts(in: persistence)
+		let stored = try await service.list(id: list.id)
+		#expect(listCount == 2)	// Lista główna i druga sublista.
+		#expect(itemCount == list.items.count + list.sublists[1].items.count)
+		#expect(stored.items == list.items)
+	}
+
+	@Test func createItemInSublistKeepsMainListItems() async throws {
+		let service = try makeListsDataService()
+		let list = ShoppingList.samples[0]
+
+		let created = try await service.createItem(name: "Ser", listID: list.id, sublistID: list.sublists[0].id)
+
+		let stored = try await service.list(id: list.id)
+		#expect(stored.items == list.items)
+		#expect(stored.sublists[0].items.last == created)
+	}
+
+	@Test func moveItemsSavesNewSortOrderInStore() async throws {
+		let service = try makeListsDataService()
+		let list = ShoppingList.samples[0]
+		let items = list.items
+
+		_ = try await service.moveItems(ids: [items[0].id], beforeItemID: nil, listID: list.id, sublistID: nil)
+
+		let stored = try await service.list(id: list.id)
+		#expect(stored.items.map(\.id) == [items[1].id, items[2].id, items[0].id])
+	}
+
+	/// Liczba encji list (z sublistami) i pozycji w magazynie.
+	private func entityCounts(in persistence: PersistenceController) throws -> (lists: Int, items: Int) {
+		let context = persistence.newBackgroundContext()
+		return try context.performAndWait {
+			(
+				try context.count(for: ShoppingListEntity.fetchRequest()),
+				try context.count(for: ShoppingItemEntity.fetchRequest())
+			)
 		}
 	}
 

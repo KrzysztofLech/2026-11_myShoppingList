@@ -57,7 +57,7 @@ struct RootView: View {
 	RootView(
 		viewModel: RootViewModel(
 			startupService: StartupServiceImp(accountStatus: { .available }),
-			listsDataService: ListsDataServiceImp()
+			listsDataService: ListsDataServiceImp.preview
 		)
 	)
 }
@@ -66,7 +66,7 @@ struct RootView: View {
 	RootView(
 		viewModel: RootViewModel(
 			startupService: StartupServiceImp(accountStatus: { .noAccount }),
-			listsDataService: ListsDataServiceImp()
+			listsDataService: ListsDataServiceImp.preview
 		)
 	)
 }

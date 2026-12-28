@@ -114,7 +114,7 @@ struct PersistenceControllerTests {
 	/// Wykonuje odczyt w nowym kontekście w tle kontrolera.
 	private func fetch<T>(
 		from persistence: PersistenceController,
-		_ body: (NSManagedObjectContext) throws -> T
+		_ body: @Sendable (NSManagedObjectContext) throws -> T
 	) throws -> T {
 		let context = persistence.newBackgroundContext()
 		return try context.performAndWait { try body(context) }

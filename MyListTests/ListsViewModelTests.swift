@@ -257,7 +257,7 @@ struct ListsViewModelTests {
 	}
 
 	@Test func createListAppendsTrimmedListToViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = ListsViewModel(listsDataService: service)
 		await viewModel.loadLists()
 
@@ -270,7 +270,7 @@ struct ListsViewModelTests {
 	}
 
 	@Test func createListWithBlankNameDoesNothing() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = ListsViewModel(listsDataService: service)
 		await viewModel.loadLists()
 
@@ -302,7 +302,7 @@ struct ListsViewModelTests {
 	}
 
 	@Test func renameListSavesTrimmedNameInViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = ListsViewModel(listsDataService: service)
 		await viewModel.loadLists()
 
@@ -316,7 +316,7 @@ struct ListsViewModelTests {
 	}
 
 	@Test func renameListWithBlankNameDoesNothing() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = ListsViewModel(listsDataService: service)
 		await viewModel.loadLists()
 
@@ -329,7 +329,7 @@ struct ListsViewModelTests {
 	}
 
 	@Test func cancelRenameListKeepsName() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = ListsViewModel(listsDataService: service)
 		await viewModel.loadLists()
 
@@ -356,8 +356,8 @@ struct ListsViewModelTests {
 		#expect(viewModel.lists == ShoppingList.samples)
 	}
 
-	@Test func deleteListTappedAsksForConfirmation() async {
-		let viewModel = ListsViewModel(listsDataService: ListsDataServiceImp())
+	@Test func deleteListTappedAsksForConfirmation() async throws {
+		let viewModel = ListsViewModel(listsDataService: try makeListsDataService())
 		await viewModel.loadLists()
 		let list = ShoppingList.samples[0]
 
@@ -369,7 +369,7 @@ struct ListsViewModelTests {
 	}
 
 	@Test func confirmDeleteListRemovesListFromViewModelAndService() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = ListsViewModel(listsDataService: service)
 		await viewModel.loadLists()
 
@@ -383,7 +383,7 @@ struct ListsViewModelTests {
 	}
 
 	@Test func cancelDeleteListKeepsLists() async throws {
-		let service = ListsDataServiceImp()
+		let service = try makeListsDataService()
 		let viewModel = ListsViewModel(listsDataService: service)
 		await viewModel.loadLists()
 

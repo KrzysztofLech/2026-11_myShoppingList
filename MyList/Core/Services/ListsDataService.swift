@@ -1,4 +1,4 @@
-import Foundation
+import CoreData
 
 /// Dostarcza listy zakupów.
 
@@ -51,222 +51,291 @@ nonisolated protocol ListsDataService: Sendable {
 
 // MARK: - Implementacja
 
-/// Przechowuje listy w pamięci; aktor chroni je przed równoczesną zmianą.
-actor ListsDataServiceImp: ListsDataService {
+/// Przechowuje listy w magazynie Core Data. Każda operacja działa w nowym kontekście w tle; encje nie wychodzą
+/// poza `perform`, na zewnątrz trafiają tylko struktury `ShoppingList` i `ShoppingItem`.
+nonisolated final class ListsDataServiceImp: ListsDataService {
 
-	private var lists: [ShoppingList]
+	private let persistence: PersistenceController
 
-	init(lists: [ShoppingList] = ShoppingList.samples) {
-		self.lists = lists
+	init(persistence: PersistenceController) {
+		self.persistence = persistence
 	}
 
+	// MARK: - Listy
+
 	func mainLists() async throws -> [ShoppingList] {
-		lists
+		try await perform { context in
+			let request = ShoppingListEntity.fetchRequest()
+			request.predicate = NSPredicate(format: "parent == nil")
+			request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
+			request.relationshipKeyPathsForPrefetching = ["items", "sublists", "sublists.items"]
+			return try context.fetch(request).compactMap { $0.toModel() }
+		}
 	}
 
 	func list(id: UUID) async throws -> ShoppingList {
-		guard let list = lists.first(where: { $0.id == id }) else {
-			throw ListsDataServiceError.listNotFound(id: id)
-		}
+		try await perform { context in
+			guard let list = try Self.fetchList(id: id, in: context).toModel() else {
+				throw ListsDataServiceError.listNotFound(id: id)
+			}
 
-		return list
+			return list
+		}
 	}
 
 	func createList(name: String) async throws -> ShoppingList {
-		let list = ShoppingList(name: name, createdAt: Date())
-		lists.append(list)
-		return list
+		try await perform { context in
+			let list = ShoppingList(name: name, createdAt: Date())
+			Self.insert(list, parent: nil, into: context)
+			return list
+		}
 	}
 
 	func renameList(id: UUID, name: String) async throws {
-		guard let index = lists.firstIndex(where: { $0.id == id }) else {
-			throw ListsDataServiceError.listNotFound(id: id)
+		try await perform { context in
+			try Self.fetchList(id: id, in: context).name = name
 		}
-
-		lists[index].name = name
 	}
 
 	func deleteList(id: UUID) async throws {
-		guard let index = lists.firstIndex(where: { $0.id == id }) else {
-			throw ListsDataServiceError.listNotFound(id: id)
+		try await perform { context in
+			// Sublisty i pozycje usuwa Core Data (reguła Cascade).
+			context.delete(try Self.fetchList(id: id, in: context))
 		}
-
-		lists.remove(at: index)
 	}
 
-	func createSublist(name: String, listID: UUID) async throws -> ShoppingList {
-		guard let index = lists.firstIndex(where: { $0.id == listID }) else {
-			throw ListsDataServiceError.listNotFound(id: listID)
-		}
+	// MARK: - Sublisty
 
-		let sublist = ShoppingList(name: name, createdAt: Date())
-		lists[index].sublists.append(sublist)
-		return sublist
+	func createSublist(name: String, listID: UUID) async throws -> ShoppingList {
+		try await perform { context in
+			let parent = try Self.fetchList(id: listID, in: context)
+			let sublist = ShoppingList(name: name, createdAt: Date())
+			Self.insert(sublist, parent: parent, into: context)
+			return sublist
+		}
 	}
 
 	func renameSublist(id: UUID, name: String, listID: UUID) async throws {
-		let (listIndex, sublistIndex) = try indices(ofSublist: id, inList: listID)
-		lists[listIndex].sublists[sublistIndex].name = name
+		try await perform { context in
+			try Self.fetchSublist(id: id, listID: listID, in: context).name = name
+		}
 	}
 
 	func deleteSublist(id: UUID, listID: UUID) async throws {
-		let (listIndex, sublistIndex) = try indices(ofSublist: id, inList: listID)
-		lists[listIndex].sublists.remove(at: sublistIndex)
+		try await perform { context in
+			// Pozycje sublisty usuwa Core Data (reguła Cascade).
+			context.delete(try Self.fetchSublist(id: id, listID: listID, in: context))
+		}
 	}
+
+	// MARK: - Pozycje
 
 	func createItem(name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
-		if let sublistID {
-			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
-			return append(itemNamed: name, to: &lists[listIndex].sublists[sublistIndex].items)
+		try await perform { context in
+			let owner = try Self.fetchItemOwner(listID: listID, sublistID: sublistID, in: context)
+			let now = Date()
+			let item = ShoppingItem(
+				name: name,
+				sortOrder: Self.items(of: owner).compactMap { $0.toModel() }.nextSortOrder,
+				createdAt: now,
+				updatedAt: now
+			)
+			Self.insert(item, into: owner, context: context)
+			return item
 		}
-
-		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
-			throw ListsDataServiceError.listNotFound(id: listID)
-		}
-
-		return append(itemNamed: name, to: &lists[listIndex].items)
-	}
-
-	/// Dopisuje nową pozycję na koniec podanej tablicy – z `sortOrder` większym od pozostałych pozycji.
-	private func append(itemNamed name: String, to items: inout [ShoppingItem]) -> ShoppingItem {
-		let now = Date()
-		let item = ShoppingItem(name: name, sortOrder: items.nextSortOrder, createdAt: now, updatedAt: now)
-		items.append(item)
-		return item
 	}
 
 	func renameItem(id: UUID, name: String, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
-		if let sublistID {
-			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
-			return try rename(item: id, in: &lists[listIndex].sublists[sublistIndex].items, to: name)
-		}
-
-		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
-			throw ListsDataServiceError.listNotFound(id: listID)
-		}
-
-		return try rename(item: id, in: &lists[listIndex].items, to: name)
-	}
-
-	func setItemChecked(_ isChecked: Bool, id: UUID, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
-		if let sublistID {
-			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
-			return try setChecked(isChecked, item: id, in: &lists[listIndex].sublists[sublistIndex].items)
-		}
-
-		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
-			throw ListsDataServiceError.listNotFound(id: listID)
-		}
-
-		return try setChecked(isChecked, item: id, in: &lists[listIndex].items)
-	}
-
-	/// Zmienia nazwę i datę zmiany pozycji w podanej tablicy; rzuca błąd, gdy pozycji nie ma.
-	private func rename(item id: UUID, in items: inout [ShoppingItem], to name: String) throws -> ShoppingItem {
-		try update(item: id, in: &items) {
+		try await updateItem(id: id, listID: listID, sublistID: sublistID) {
 			$0.name = name
 		}
 	}
 
-	func deleteItem(id: UUID, listID: UUID, sublistID: UUID?) async throws {
-		if let sublistID {
-			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
-			try remove(item: id, from: &lists[listIndex].sublists[sublistIndex].items)
-			return
-		}
-
-		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
-			throw ListsDataServiceError.listNotFound(id: listID)
-		}
-
-		try remove(item: id, from: &lists[listIndex].items)
-	}
-
-	func moveItems(ids: [UUID], beforeItemID: UUID?, listID: UUID, sublistID: UUID?) async throws -> [ShoppingItem] {
-		if let sublistID {
-			let (listIndex, sublistIndex) = try indices(ofSublist: sublistID, inList: listID)
-			return try move(items: ids, before: beforeItemID, in: &lists[listIndex].sublists[sublistIndex].items)
-		}
-
-		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
-			throw ListsDataServiceError.listNotFound(id: listID)
-		}
-
-		return try move(items: ids, before: beforeItemID, in: &lists[listIndex].items)
-	}
-
-	/// Ustawia pozycjom w podanej tablicy `sortOrder` odpowiadający przeniesieniu przed wskazaną pozycję albo
-	/// na koniec; rzuca błąd, gdy którejś z pozycji nie ma. Przy błędzie tablica się nie zmienia.
-	private func move(
-		items ids: [UUID],
-		before beforeItemID: UUID?,
-		in items: inout [ShoppingItem]
-	) throws -> [ShoppingItem] {
-		if let missingID = (ids + [beforeItemID].compactMap { $0 }).first(where: { id in
-			!items.contains { $0.id == id }
-		}) {
-			throw ListsDataServiceError.itemNotFound(id: missingID)
-		}
-
-		let sortOrders = items.sortOrdersAfterMoving(ids, before: beforeItemID)
-		let now = Date()
-		var movedItems: [ShoppingItem] = []
-		for index in items.indices {
-			guard let sortOrder = sortOrders[items[index].id] else { continue }
-
-			items[index].sortOrder = sortOrder
-			items[index].updatedAt = now
-			movedItems.append(items[index])
-		}
-		return movedItems
-	}
-
-	/// Usuwa pozycję z podanej tablicy; rzuca błąd, gdy pozycji nie ma.
-	private func remove(item id: UUID, from items: inout [ShoppingItem]) throws {
-		guard let index = items.firstIndex(where: { $0.id == id }) else {
-			throw ListsDataServiceError.itemNotFound(id: id)
-		}
-
-		items.remove(at: index)
-	}
-
-	/// Odhacza pozycję w podanej tablicy (z datą odhaczenia) albo cofa odhaczenie; rzuca błąd, gdy pozycji nie ma.
-	private func setChecked(_ isChecked: Bool, item id: UUID, in items: inout [ShoppingItem]) throws -> ShoppingItem {
-		try update(item: id, in: &items) {
+	func setItemChecked(_ isChecked: Bool, id: UUID, listID: UUID, sublistID: UUID?) async throws -> ShoppingItem {
+		try await updateItem(id: id, listID: listID, sublistID: sublistID) {
 			$0.isChecked = isChecked
 			$0.checkedAt = isChecked ? Date() : nil
 			$0.checkedBy = nil	// Konto iCloud jeszcze niedostępne – autor odhaczenia nieznany.
 		}
 	}
 
-	/// Zmienia pozycję w podanej tablicy i ustawia jej datę zmiany; rzuca błąd, gdy pozycji nie ma.
-	private func update(
-		item id: UUID,
-		in items: inout [ShoppingItem],
-		_ change: (inout ShoppingItem) -> Void
-	) throws -> ShoppingItem {
-		guard let index = items.firstIndex(where: { $0.id == id }) else {
-			throw ListsDataServiceError.itemNotFound(id: id)
+	func deleteItem(id: UUID, listID: UUID, sublistID: UUID?) async throws {
+		try await perform { context in
+			let owner = try Self.fetchItemOwner(listID: listID, sublistID: sublistID, in: context)
+			context.delete(try Self.fetchItem(id: id, in: owner, context: context))
 		}
+	}
 
-		change(&items[index])
-		items[index].updatedAt = Date()
-		return items[index]
+	func moveItems(ids: [UUID], beforeItemID: UUID?, listID: UUID, sublistID: UUID?) async throws -> [ShoppingItem] {
+		try await perform { context in
+			let owner = try Self.fetchItemOwner(listID: listID, sublistID: sublistID, in: context)
+			let entities = Self.items(of: owner)
+			let items = entities.compactMap { $0.toModel() }
+
+			if let missingID = (ids + [beforeItemID].compactMap { $0 }).first(where: { id in
+				!items.contains { $0.id == id }
+			}) {
+				throw ListsDataServiceError.itemNotFound(id: missingID)
+			}
+
+			let sortOrders = items.sortOrdersAfterMoving(ids, before: beforeItemID)
+			let now = Date()
+			var movedItems: [ShoppingItem] = []
+			for entity in entities {
+				guard let id = entity.id, let sortOrder = sortOrders[id] else { continue }
+
+				entity.sortOrder = sortOrder
+				entity.updatedAt = now
+				if let item = entity.toModel() {
+					movedItems.append(item)
+				}
+			}
+			return movedItems.sortedForDisplay()
+		}
+	}
+
+	/// Zmienia pozycję listy głównej albo jej sublisty i ustawia jej datę zmiany; zwraca zmienioną pozycję.
+	private func updateItem(
+		id: UUID,
+		listID: UUID,
+		sublistID: UUID?,
+		_ change: @escaping @Sendable (ShoppingItemEntity) -> Void
+	) async throws -> ShoppingItem {
+		try await perform { context in
+			let owner = try Self.fetchItemOwner(listID: listID, sublistID: sublistID, in: context)
+			let entity = try Self.fetchItem(id: id, in: owner, context: context)
+			change(entity)
+			entity.updatedAt = Date()
+
+			guard let item = entity.toModel() else {
+				throw ListsDataServiceError.itemNotFound(id: id)
+			}
+
+			return item
+		}
+	}
+
+	// MARK: - Kontekst
+
+	/// Wykonuje operację w nowym kontekście w tle i zapisuje zmiany, jeśli są.
+	/// Błąd zapisu zamienia na `ListsDataServiceError.saveFailed`.
+	private func perform<T: Sendable>(
+		_ operation: @escaping @Sendable (NSManagedObjectContext) throws -> T
+	) async throws -> T {
+		let context = persistence.newBackgroundContext()
+		return try await context.perform {
+			let result = try operation(context)
+
+			guard context.hasChanges else { return result }
+
+			do {
+				try context.save()
+			} catch {
+				AppLogger.error("Persistence: saving changes failed: \(error)")
+				context.rollback()
+				throw ListsDataServiceError.saveFailed(error)
+			}
+
+			return result
+		}
+	}
+
+	// MARK: - Wstawianie
+
+	/// Wstawia encję listy (bez pozycji i sublist) podpiętą do listy `parent`; `nil` – lista główna.
+	private static func insert(
+		_ list: ShoppingList,
+		parent: ShoppingListEntity?,
+		into context: NSManagedObjectContext
+	) {
+		let entity = ShoppingListEntity(context: context)
+		entity.id = list.id
+		entity.name = list.name
+		entity.createdAt = list.createdAt
+		entity.sortOrder = list.sortOrder
+		entity.parent = parent
+	}
+
+	/// Wstawia encję pozycji podpiętą do listy albo sublisty `owner`.
+	private static func insert(_ item: ShoppingItem, into owner: ShoppingListEntity, context: NSManagedObjectContext) {
+		let entity = ShoppingItemEntity(context: context)
+		entity.id = item.id
+		entity.name = item.name
+		entity.sortOrder = item.sortOrder
+		entity.createdAt = item.createdAt
+		entity.updatedAt = item.updatedAt
+		entity.createdBy = item.createdBy
+		entity.isChecked = item.isChecked
+		entity.checkedAt = item.checkedAt
+		entity.checkedBy = item.checkedBy
+		entity.list = owner
 	}
 
 	// MARK: - Wyszukiwanie
 
-	/// Indeks listy głównej i jej sublisty; rzuca błąd, gdy którejś nie ma.
-	private func indices(ofSublist sublistID: UUID, inList listID: UUID) throws -> (list: Int, sublist: Int) {
-		guard let listIndex = lists.firstIndex(where: { $0.id == listID }) else {
-			throw ListsDataServiceError.listNotFound(id: listID)
+	/// Lista główna o podanym identyfikatorze; rzuca błąd, gdy jej nie ma.
+	private static func fetchList(id: UUID, in context: NSManagedObjectContext) throws -> ShoppingListEntity {
+		let request = ShoppingListEntity.fetchRequest()
+		request.predicate = NSPredicate(format: "id == %@ AND parent == nil", id as CVarArg)
+		request.relationshipKeyPathsForPrefetching = ["items", "sublists", "sublists.items"]
+		request.fetchLimit = 1
+
+		guard let list = try context.fetch(request).first else {
+			throw ListsDataServiceError.listNotFound(id: id)
 		}
 
-		guard let sublistIndex = lists[listIndex].sublists.firstIndex(where: { $0.id == sublistID }) else {
-			throw ListsDataServiceError.sublistNotFound(id: sublistID)
+		return list
+	}
+
+	/// Sublista wskazanej listy głównej; rzuca błąd, gdy nie ma listy albo sublisty (w tej kolejności).
+	private static func fetchSublist(
+		id: UUID,
+		listID: UUID,
+		in context: NSManagedObjectContext
+	) throws -> ShoppingListEntity {
+		let list = try fetchList(id: listID, in: context)
+		let request = ShoppingListEntity.fetchRequest()
+		request.predicate = NSPredicate(format: "id == %@ AND parent == %@", id as CVarArg, list)
+		request.fetchLimit = 1
+
+		guard let sublist = try context.fetch(request).first else {
+			throw ListsDataServiceError.sublistNotFound(id: id)
 		}
 
-		return (listIndex, sublistIndex)
+		return sublist
+	}
+
+	/// Lista główna albo – gdy podano `sublistID` – jej sublista, do której należą pozycje.
+	private static func fetchItemOwner(
+		listID: UUID,
+		sublistID: UUID?,
+		in context: NSManagedObjectContext
+	) throws -> ShoppingListEntity {
+		guard let sublistID else { return try fetchList(id: listID, in: context) }
+
+		return try fetchSublist(id: sublistID, listID: listID, in: context)
+	}
+
+	/// Pozycja listy albo sublisty `owner`; rzuca błąd, gdy jej nie ma.
+	private static func fetchItem(
+		id: UUID,
+		in owner: ShoppingListEntity,
+		context: NSManagedObjectContext
+	) throws -> ShoppingItemEntity {
+		let request = ShoppingItemEntity.fetchRequest()
+		request.predicate = NSPredicate(format: "id == %@ AND list == %@", id as CVarArg, owner)
+		request.fetchLimit = 1
+
+		guard let item = try context.fetch(request).first else {
+			throw ListsDataServiceError.itemNotFound(id: id)
+		}
+
+		return item
+	}
+
+	/// Encje pozycji listy albo sublisty.
+	private static func items(of owner: ShoppingListEntity) -> Set<ShoppingItemEntity> {
+		owner.items as? Set<ShoppingItemEntity> ?? []
 	}
 
 }
