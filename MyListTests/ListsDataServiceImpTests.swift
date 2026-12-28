@@ -479,6 +479,115 @@ struct ListsDataServiceImpTests {
 		}
 	}
 
+	// MARK: - Zmiana kolejności sublist
+
+	@Test func moveSublistsReordersSublistsAndReturnsChangedOnes() async throws {
+		let service = try makeListsDataService()
+		let parent = ShoppingList.samples[0]
+		let sublists = parent.sublists
+
+		let changed = try await service.moveSublists(
+			ids: [sublists[1].id],
+			beforeSublistID: sublists[0].id,
+			listID: parent.id
+		)
+
+		let stored = try await service.list(id: parent.id)
+		#expect(stored.sublists.map(\.id) == [sublists[1].id, sublists[0].id])
+		#expect(changed == [stored.sublists[0]])
+		#expect(stored.items == parent.items)
+		#expect(Array(try await service.mainLists().dropFirst()) == Array(ShoppingList.samples.dropFirst()))
+	}
+
+	@Test func moveSublistsChangesSortOrderOfMovedSublistOnlyWhenThereIsRoom() async throws {
+		let service = try makeListsDataService()
+		let parent = ShoppingList.samples[0]
+		let sublists = parent.sublists
+		_ = try await service.moveSublists(ids: [sublists[1].id], beforeSublistID: sublists[0].id, listID: parent.id)
+
+		let changed = try await service.moveSublists(
+			ids: [sublists[0].id],
+			beforeSublistID: sublists[1].id,
+			listID: parent.id
+		)
+
+		let stored = try await service.list(id: parent.id)
+		#expect(changed.map(\.id) == [sublists[0].id])
+		#expect(stored.sublists.map(\.id) == [sublists[0].id, sublists[1].id])
+		#expect(stored.sublists[0] == changed[0])
+	}
+
+	@Test func moveSublistsWithoutTargetPutsSublistsLast() async throws {
+		let service = try makeListsDataService()
+		let parent = ShoppingList.samples[0]
+		let sublists = parent.sublists
+
+		_ = try await service.moveSublists(ids: [sublists[0].id], beforeSublistID: nil, listID: parent.id)
+
+		let stored = try await service.list(id: parent.id)
+		#expect(stored.sublists.map(\.id) == [sublists[1].id, sublists[0].id])
+	}
+
+	@Test func createSublistAfterMoveGetsLastSortOrder() async throws {
+		let service = try makeListsDataService()
+		let parent = ShoppingList.samples[0]
+		_ = try await service.moveSublists(ids: [parent.sublists[0].id], beforeSublistID: nil, listID: parent.id)
+
+		let created = try await service.createSublist(name: "Biedronka", listID: parent.id)
+
+		#expect(try await service.list(id: parent.id).sublists.last == created)
+	}
+
+	@Test func movingMissingSublistThrowsSublistNotFoundAndKeepsSublists() async throws {
+		let service = try makeListsDataService()
+		let parent = ShoppingList.samples[0]
+		let missingID = UUID()
+
+		await #expect {
+			try await service.moveSublists(
+				ids: [parent.sublists[0].id, missingID],
+				beforeSublistID: nil,
+				listID: parent.id
+			)
+		} throws: { error in
+			guard case ListsDataServiceError.sublistNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+		#expect(try await service.list(id: parent.id).sublists == parent.sublists)
+	}
+
+	@Test func movingSublistOfOtherListThrowsSublistNotFound() async throws {
+		let service = try makeListsDataService()
+		let otherList = try await service.createList(name: "Warzywniak")
+		let sublistID = ShoppingList.samples[0].sublists[0].id
+
+		await #expect {
+			try await service.moveSublists(ids: [sublistID], beforeSublistID: nil, listID: otherList.id)
+		} throws: { error in
+			guard case ListsDataServiceError.sublistNotFound(let id) = error else { return false }
+
+			return id == sublistID
+		}
+	}
+
+	@Test func movingSublistsInMissingListThrowsListNotFound() async throws {
+		let service = try makeListsDataService()
+		let missingID = UUID()
+
+		await #expect {
+			try await service.moveSublists(
+				ids: [ShoppingList.samples[0].sublists[0].id],
+				beforeSublistID: nil,
+				listID: missingID
+			)
+		} throws: { error in
+			guard case ListsDataServiceError.listNotFound(let id) = error else { return false }
+
+			return id == missingID
+		}
+	}
+
 	// MARK: - Zmiana kolejności pozycji
 
 	@Test func moveItemsChangesSortOrderOfMovedMainListItemOnly() async throws {

@@ -26,7 +26,7 @@ nonisolated final class ShoppingListEntity: NSManagedObject {
 
 nonisolated extension ShoppingListEntity {
 
-	/// Struktura `ShoppingList` z pozycjami (w kolejności wyświetlania) i sublistami (według daty utworzenia);
+	/// Struktura `ShoppingList` z pozycjami i sublistami (w kolejności wyświetlania);
 	/// `nil`, gdy brakuje identyfikatora albo daty utworzenia. Encje bez kompletnych danych są pomijane.
 	func toModel() -> ShoppingList? {
 		toModel(includingSublists: parent == nil)
@@ -48,9 +48,7 @@ nonisolated extension ShoppingListEntity {
 			createdAt: createdAt,
 			sortOrder: sortOrder,
 			items: itemEntities.compactMap { $0.toModel() }.sortedForDisplay(),
-			sublists: sublistEntities.compactMap { $0.toModel(includingSublists: false) }.sorted {
-				$0.createdAt < $1.createdAt
-			}
+			sublists: sublistEntities.compactMap { $0.toModel(includingSublists: false) }.sortedForDisplay()
 		)
 	}
 

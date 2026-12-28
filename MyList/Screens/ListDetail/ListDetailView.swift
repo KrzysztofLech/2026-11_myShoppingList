@@ -51,6 +51,9 @@ struct ListDetailView: View {
 			// Wyraźne rozmyte tło pod paskami (nawigacji z sublistami i polem nowej pozycji) zamiast ledwo
 			// widocznego, domyślnego wygaszania przewijanych pozycji.
 			.scrollEdgeEffectStyle(.hard, for: [.top, .bottom])
+			// Ekran ustępuje klawiaturze tylko przy wpisywaniu pozycji. Klawiatura alertu (np. nazwa sublisty)
+			// nie podnosi nieaktywnego pola nowej pozycji.
+			.ignoresSafeArea(isNewItemFieldFocused ? [] : .keyboard, edges: .bottom)
 
 			// Create sublist alert
 			.actionAlert(
@@ -133,8 +136,8 @@ struct ListDetailView: View {
 					ForEach(viewModel.items) { item in
 						itemRow(item)
 					}
-					// Pozycję można chwycić i przeciągnąć w inne miejsce listy.
-					.reorderable()
+					// Pozycję można chwycić i przeciągnąć w inne miejsce listy – gdy jest więcej niż jedna.
+					.reorderable(isEnabled: viewModel.canReorderItems)
 				}
 				.reorderContainer(for: ShoppingItem.self) { difference in
 					moveItems(difference)
@@ -268,18 +271,51 @@ struct ListDetailView: View {
 
 	private var sublistsBar: some View {
 		ScrollView(.horizontal, showsIndicators: false) {
-			HStack(spacing: nil) {
-				ForEach(viewModel.sublists) { sublist in
-					sublistButton(sublist)
-				}
-			}
-			.padding(.horizontal, 16)
+			sublistButtons
+				.padding(.horizontal, 16)
 		}
 		.scrollClipDisabled()
 		.safeAreaInset(edge: .trailing, spacing: 0) {
 			addSublistButton
 		}
 		.padding(.bottom, 8)
+	}
+
+	/// Przyciski sublist; przy więcej niż jednej subliście można je przeciągać. Przy jednej pasek nie jest
+	/// kontenerem `reorderContainer` – sam kontener (bez `reorderable()` i mimo `isEnabled: false`) pozwala
+	/// chwycić przycisk.
+	@ViewBuilder
+	private var sublistButtons: some View {
+		let buttons = HStack(spacing: nil) {
+			ForEach(viewModel.sublists) { sublist in
+				sublistButton(sublist)
+			}
+			.reorderable(isEnabled: viewModel.canReorderSublists)
+		}
+		if viewModel.canReorderSublists {
+			buttons
+				.reorderContainer(for: ShoppingList.self) { difference in
+					moveSublists(difference)
+				}
+		} else {
+			buttons
+		}
+	}
+
+	// MARK: - Zmiana kolejności sublist
+
+	/// Przekazuje upuszczenie przeciąganych sublist do ViewModelu: przed którą sublistę trafiają
+	/// (`nil` – na koniec). `Task.immediate` ustawia nową kolejność jeszcze w trakcie upuszczenia (do pierwszego
+	/// `await`), jak na ekranie list – zwykły `Task` na moment cofałby przesuwany przycisk na stare miejsce.
+	private func moveSublists(_ difference: ReorderDifference<UUID, ReorderableSingleCollectionIdentifier>) {
+		let beforeSublistID: UUID? =
+			switch difference.destination.position {
+			case .before(let sublistID): sublistID
+			case .end: nil
+			}
+		Task.immediate {
+			await viewModel.sublistsMoved(difference.sources, before: beforeSublistID)
+		}
 	}
 
 	// MARK: - Przycisk dodawania sublisty
@@ -298,7 +334,9 @@ struct ListDetailView: View {
 			newItemField
 			submitItemButton
 		}
-		.padding(EdgeInsets(top: 8, leading: 16, bottom: -8, trailing: 16))
+		// Bez klawiatury pole schodzi bliżej dolnej krawędzi ekranu (ujemny odstęp). Przy wysuniętej klawiaturze
+		// dolna granica bezpiecznego obszaru to jej górna krawędź, więc ujemny odstęp wsuwałby pole pod klawiaturę.
+		.padding(EdgeInsets(top: 8, leading: 16, bottom: isNewItemFieldFocused ? 8 : -8, trailing: 16))
 	}
 
 	/// W trybie edycji „+” zamienia się w przycisk zapisu.
@@ -385,6 +423,9 @@ struct ListDetailView: View {
 		// Wybrana sublista wyróżniona szkłem w kolorze akcentu.
 		.buttonStyle(.glass(viewModel.isSelected(sublist) ? .regular.tint(.accentColor) : .regular))
 		.controlSize(.large)
+		// Podgląd przeciąganej sublisty w kształcie kapsuły, jak sam przycisk – domyślnie system rysuje
+		// zaokrąglony prostokąt.
+		.contentShape(.dragPreview, .capsule)
 	}
 
 }

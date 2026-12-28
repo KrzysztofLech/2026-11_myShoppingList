@@ -1,6 +1,6 @@
 import Foundation
 
-/// Kolejność list głównych i pozycji wynikająca z `sortOrder` – wspólna dla serwisu danych i ekranów.
+/// Kolejność list głównych, sublist i pozycji wynikająca z `sortOrder` – wspólna dla serwisu danych i ekranów.
 
 nonisolated extension Array where Element: SortOrdered {
 

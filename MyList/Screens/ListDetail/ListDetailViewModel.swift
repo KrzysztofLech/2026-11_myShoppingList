@@ -57,13 +57,24 @@ final class ListDetailViewModel {
 		(selectedSublist?.items ?? list?.items ?? []).sortedForDisplay()
 	}
 
+	/// Czy pozycje można przeciągać – dopiero przy co najmniej dwóch jest co przestawiać.
+	var canReorderItems: Bool {
+		items.count > 1
+	}
+
 	/// Wybrana sublista; `nil`, gdy pokazywane są pozycje listy głównej.
 	var selectedSublist: ShoppingList? {
 		list?.sublists.first { $0.id == selectedSublistID }
 	}
 
+	/// Sublisty listy głównej w kolejności według `sortOrder`.
 	var sublists: [ShoppingList] {
-		list?.sublists ?? []
+		(list?.sublists ?? []).sortedForDisplay()
+	}
+
+	/// Czy sublisty można przeciągać – dopiero przy co najmniej dwóch jest co przestawiać.
+	var canReorderSublists: Bool {
+		sublists.count > 1
 	}
 
 	/// Czy pokazać popup z polem na nazwę nowej sublisty.
@@ -141,6 +152,45 @@ final class ListDetailViewModel {
 	/// Czy wybrana jest sublista – wtedy pasek nawigacji pokazuje przyciski usuwania i zmiany nazwy.
 	var isSublistSelected: Bool {
 		selectedSublistID != nil
+	}
+
+	// MARK: - Zmiana kolejności sublist
+
+	/// Użytkownik przeciągnął sublisty w nowe miejsce paska: przed sublistę `beforeSublistID` albo – gdy jest
+	/// `nil` – na koniec. Kolejność wynika z `sortOrder`, więc zmienia się tylko `sortOrder` przenoszonych
+	/// sublist. Nowa kolejność widoczna od razu, żeby upuszczona sublista nie wracała na chwilę na stare miejsce;
+	/// po sukcesie sublisty są podmieniane na zwrócone przez serwis, przy błędzie przywracana jest
+	/// poprzednia kolejność.
+	func sublistsMoved(_ ids: [UUID], before beforeSublistID: UUID?) async {
+		guard !ids.isEmpty else { return }
+
+		let previousSublists = sublists
+		let sortOrders = previousSublists.sortOrdersAfterMoving(ids, before: beforeSublistID)
+		let movedSublists = previousSublists.map { sublist in
+			var sublist = sublist
+			sublist.sortOrder = sortOrders[sublist.id] ?? sublist.sortOrder
+			return sublist
+		}
+
+		// Upuszczenie w tym samym miejscu nie zmienia kolejności – bez wywołania serwisu.
+		guard movedSublists.sortedForDisplay().map(\.id) != previousSublists.map(\.id) else { return }
+
+		list?.sublists = movedSublists
+		do {
+			let changedSublists = try await listsDataService.moveSublists(
+				ids: ids,
+				beforeSublistID: beforeSublistID,
+				listID: listID
+			)
+			for sublist in changedSublists {
+				guard let index = list?.sublists.firstIndex(where: { $0.id == sublist.id }) else { continue }
+
+				list?.sublists[index] = sublist
+			}
+		} catch {
+			AppLogger.error("Moving sublists failed: \(error)")
+			list?.sublists = previousSublists
+		}
 	}
 
 	// MARK: - Zmiana nazwy sublisty

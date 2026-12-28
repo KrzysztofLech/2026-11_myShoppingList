@@ -45,6 +45,13 @@ struct ListDetailViewModelTests {
 			return ShoppingList(name: name, createdAt: Date())
 		}
 
+		func moveSublists(ids: [UUID], beforeSublistID: UUID?, listID: UUID) async throws -> [ShoppingList] {
+			if let error {
+				throw error
+			}
+			return []
+		}
+
 		func renameSublist(id: UUID, name: String, listID: UUID) async throws {
 			if let error {
 				throw error
@@ -293,6 +300,84 @@ struct ListDetailViewModelTests {
 
 		#expect(viewModel.sublists == list.sublists)
 		#expect(viewModel.selectedSublistID == nil)
+	}
+
+	// MARK: - Zmiana kolejności sublist
+
+	@Test func canReorderSublistsOnlyWithAtLeastTwoSublists() async {
+		let date = Date()
+		let oneSublistList = ShoppingList(
+			name: "Zakupy",
+			createdAt: date,
+			sublists: [ShoppingList(name: "Lidl", createdAt: date)]
+		)
+		let viewModel = await makeViewModel(service: ListsDataServiceStub(storedList: oneSublistList))
+		#expect(!viewModel.canReorderSublists)
+
+		#expect(await makeViewModel().canReorderSublists)
+	}
+
+	@Test func movingSublistReordersSublistsInViewModelAndService() async throws {
+		let service = try makeListsDataService()
+		let viewModel = await makeViewModel(service: service)
+		let sublists = list.sublists
+
+		await viewModel.sublistsMoved([sublists[1].id], before: sublists[0].id)
+
+		let serviceList = try await service.list(id: list.id)
+		#expect(viewModel.sublists.map(\.id) == [sublists[1].id, sublists[0].id])
+		#expect(serviceList.sublists == viewModel.sublists)
+		#expect(viewModel.items == list.items)
+	}
+
+	@Test func movingSublistToEndPutsItLast() async {
+		let viewModel = await makeViewModel()
+		let sublists = list.sublists
+
+		await viewModel.sublistsMoved([sublists[0].id], before: nil)
+
+		#expect(viewModel.sublists.map(\.id) == [sublists[1].id, sublists[0].id])
+	}
+
+	@Test func movingSublistKeepsSelection() async {
+		let viewModel = await makeViewModel()
+		let sublists = list.sublists
+		viewModel.sublistTapped(sublists[0])
+
+		await viewModel.sublistsMoved([sublists[0].id], before: nil)
+
+		#expect(viewModel.selectedSublistID == sublists[0].id)
+		#expect(viewModel.items == sublists[0].items)
+	}
+
+	@Test func droppingSublistInSamePlaceKeepsSublists() async throws {
+		let service = try makeListsDataService()
+		let viewModel = await makeViewModel(service: service)
+		let sublists = list.sublists
+
+		await viewModel.sublistsMoved([sublists[0].id], before: sublists[1].id)
+
+		#expect(viewModel.sublists == sublists)
+		#expect(try await service.list(id: list.id).sublists == sublists)
+	}
+
+	@Test func failedMovingSublistRestoresOrder() async {
+		let service = ListsDataServiceStub(error: ListsDataServiceError.sublistNotFound(id: list.sublists[0].id))
+		let viewModel = await makeViewModel(service: service)
+
+		await viewModel.sublistsMoved([list.sublists[0].id], before: nil)
+
+		#expect(viewModel.sublists == list.sublists)
+	}
+
+	@Test func sublistsAreShownInSortOrder() async {
+		let date = Date()
+		let first = ShoppingList(name: "Lidl", createdAt: date, sortOrder: 1)
+		let second = ShoppingList(name: "Dino", createdAt: date, sortOrder: 0.5)
+		let unsortedList = ShoppingList(name: "Zakupy", createdAt: date, sublists: [first, second])
+		let viewModel = await makeViewModel(service: ListsDataServiceStub(storedList: unsortedList))
+
+		#expect(viewModel.sublists == [second, first])
 	}
 
 	// MARK: - Zmiana nazwy sublisty
@@ -737,6 +822,21 @@ struct ListDetailViewModelTests {
 	}
 
 	// MARK: - Zmiana kolejności pozycji
+
+	@Test func canReorderItemsOnlyWithAtLeastTwoShownItems() async {
+		let date = Date()
+		let oneItemSublist = ShoppingList(
+			name: "Lidl",
+			createdAt: date,
+			items: [ShoppingItem(name: "Masło", createdAt: date, updatedAt: date)]
+		)
+		let storedList = ShoppingList(name: "Zakupy", createdAt: date, items: list.items, sublists: [oneItemSublist])
+		let viewModel = await makeViewModel(service: ListsDataServiceStub(storedList: storedList))
+		#expect(viewModel.canReorderItems)
+
+		viewModel.sublistTapped(oneItemSublist)
+		#expect(!viewModel.canReorderItems)
+	}
 
 	@Test func movingItemReordersMainListInViewModelAndService() async throws {
 		let service = try makeListsDataService()

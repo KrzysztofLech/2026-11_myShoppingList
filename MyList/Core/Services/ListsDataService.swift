@@ -26,8 +26,14 @@ nonisolated protocol ListsDataService: Sendable {
 	/// Usuwa listę główną razem z jej sublistami i pozycjami.
 	func deleteList(id: UUID) async throws
 
-	/// Tworzy nową sublistę o podanej nazwie i dopisuje ją na koniec sublist wskazanej listy głównej.
+	/// Tworzy nową sublistę o podanej nazwie i dopisuje ją na koniec sublist wskazanej listy głównej
+	/// (`sortOrder` większy od pozostałych).
 	func createSublist(name: String, listID: UUID) async throws -> ShoppingList
+
+	/// Przenosi sublisty wskazanej listy głównej przed sublistę `beforeSublistID` lub – gdy jest `nil` –
+	/// na koniec, zmieniając ich `sortOrder`. Przenoszone sublisty zachowują swoją wzajemną kolejność.
+	/// Zwraca zmienione sublisty (z nowym `sortOrder`).
+	func moveSublists(ids: [UUID], beforeSublistID: UUID?, listID: UUID) async throws -> [ShoppingList]
 
 	/// Zmienia nazwę sublisty wskazanej listy głównej.
 	func renameSublist(id: UUID, name: String, listID: UUID) async throws
@@ -138,9 +144,35 @@ nonisolated final class ListsDataServiceImp: ListsDataService {
 	func createSublist(name: String, listID: UUID) async throws -> ShoppingList {
 		try await perform { context in
 			let parent = try Self.fetchList(id: listID, in: context)
-			let sublist = ShoppingList(name: name, createdAt: Date())
+			let sortOrder = Self.sublists(of: parent).compactMap { $0.toModel() }.nextSortOrder
+			let sublist = ShoppingList(name: name, createdAt: Date(), sortOrder: sortOrder)
 			Self.insert(sublist, parent: parent, into: context)
 			return sublist
+		}
+	}
+
+	func moveSublists(ids: [UUID], beforeSublistID: UUID?, listID: UUID) async throws -> [ShoppingList] {
+		try await perform { context in
+			let entities = Self.sublists(of: try Self.fetchList(id: listID, in: context))
+			let sublists = entities.compactMap { $0.toModel() }
+
+			if let missingID = (ids + [beforeSublistID].compactMap { $0 }).first(where: { id in
+				!sublists.contains { $0.id == id }
+			}) {
+				throw ListsDataServiceError.sublistNotFound(id: missingID)
+			}
+
+			let sortOrders = sublists.sortOrdersAfterMoving(ids, before: beforeSublistID)
+			var movedSublists: [ShoppingList] = []
+			for entity in entities {
+				guard let id = entity.id, let sortOrder = sortOrders[id] else { continue }
+
+				entity.sortOrder = sortOrder
+				if let sublist = entity.toModel() {
+					movedSublists.append(sublist)
+				}
+			}
+			return movedSublists.sortedForDisplay()
 		}
 	}
 
@@ -368,6 +400,11 @@ nonisolated final class ListsDataServiceImp: ListsDataService {
 		}
 
 		return item
+	}
+
+	/// Encje sublist listy głównej.
+	private static func sublists(of list: ShoppingListEntity) -> Set<ShoppingListEntity> {
+		list.sublists as? Set<ShoppingListEntity> ?? []
 	}
 
 	/// Encje pozycji listy albo sublisty.

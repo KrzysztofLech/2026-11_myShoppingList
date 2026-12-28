@@ -9,6 +9,11 @@ final class ListsViewModel {
 
 	private(set) var lists: [ShoppingList] = []
 
+	/// Czy listy można przeciągać – dopiero przy co najmniej dwóch jest co przestawiać.
+	var canReorderLists: Bool {
+		lists.count > 1
+	}
+
 	/// Czy trwa pobieranie list z serwisu.
 	private(set) var isLoading = false
 

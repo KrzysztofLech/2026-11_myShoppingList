@@ -17,8 +17,8 @@ struct ListsView: View {
 					ForEach(viewModel.lists) { list in
 						listRow(list)
 					}
-					// Listę można chwycić i przeciągnąć w inne miejsce.
-					.reorderable()
+					// Listę można chwycić i przeciągnąć w inne miejsce – gdy jest więcej niż jedna.
+					.reorderable(isEnabled: viewModel.canReorderLists)
 				}
 			}
 			.reorderContainer(for: ShoppingList.self) { difference in

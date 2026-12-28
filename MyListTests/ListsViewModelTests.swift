@@ -64,6 +64,10 @@ struct ListsViewModelTests {
 			return ShoppingList(name: name, createdAt: Date())
 		}
 
+		func moveSublists(ids: [UUID], beforeSublistID: UUID?, listID: UUID) async throws -> [ShoppingList] {
+			[]
+		}
+
 		func renameSublist(id: UUID, name: String, listID: UUID) async throws {}
 
 		func deleteSublist(id: UUID, listID: UUID) async throws {}
@@ -162,6 +166,10 @@ struct ListsViewModelTests {
 
 		func createSublist(name: String, listID: UUID) async throws -> ShoppingList {
 			ShoppingList(name: name, createdAt: Date())
+		}
+
+		func moveSublists(ids: [UUID], beforeSublistID: UUID?, listID: UUID) async throws -> [ShoppingList] {
+			[]
 		}
 
 		func renameSublist(id: UUID, name: String, listID: UUID) async throws {}
@@ -428,6 +436,16 @@ struct ListsViewModelTests {
 	}
 
 	// MARK: - Zmiana kolejności list
+
+	@Test func canReorderListsOnlyWithAtLeastTwoLists() async {
+		let viewModel = ListsViewModel(listsDataService: ListsDataServiceStub(lists: [ShoppingList.samples[0]]))
+		await viewModel.loadLists()
+		#expect(!viewModel.canReorderLists)
+
+		let viewModelWithLists = ListsViewModel(listsDataService: ListsDataServiceStub(lists: ShoppingList.samples))
+		await viewModelWithLists.loadLists()
+		#expect(viewModelWithLists.canReorderLists)
+	}
 
 	@Test func listsMovedShowsNewOrderAndSavesItInService() async throws {
 		let service = try makeListsDataService()
