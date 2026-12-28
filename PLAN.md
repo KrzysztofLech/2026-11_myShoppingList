@@ -66,6 +66,9 @@ Prototyp ma trzy główne ekrany. Wygląd zostanie dopracowany w Figma; na tym e
   - Brak konta, iCloud wyłączony dla aplikacji albo konto ograniczone: informacja, że synchronizacja i udostępnianie nie będą działać, wskazówka, jak włączyć iCloud (Ustawienia → [imię i nazwisko] → iCloud), oraz przycisk „Kontynuuj bez synchronizacji”. Dane zostają wtedy tylko na tym urządzeniu.
   - Aplikacja reaguje też na zmianę konta w trakcie działania (powiadomienie `CKAccountChanged`).
   - W prototypie (etap 1) jest tylko zaślepka tej kontroli; prawdziwe sprawdzenie dochodzi w etapie 3.
+- **Ładowanie danych.** Równolegle ze sprawdzeniem konta ekran startowy ładuje lokalny magazyn danych (od etapu 2).
+  - Gdy się nie uda: alert „Nie można wczytać list” z przyciskami „Spróbuj ponownie” i „Zacznij od nowa”; alert iCloud nie jest wtedy pokazywany.
+  - „Zacznij od nowa” wymaga potwierdzenia. Uszkodzony magazyn nie jest kasowany, tylko odsuwany jako kopia zapasowa, a aplikacja startuje bez list.
 - Do ustalenia: co zrobić, gdy synchronizacja się przedłuża albo nie ma internetu (aplikacja ma działać offline, więc ekran nie może blokować bez końca).
 
 ### 2. Ekran z listami
@@ -264,6 +267,97 @@ Przed rozpoczęciem każdego kroku spisujemy jego specyfikację w tym formacie (
 - [ ] Projekt się buduje bez ostrzeżeń
 - [ ] Testy przechodzą
 - [ ] Nowa sublista pojawia się na pasku i zostaje po powrocie do listy
+
+### Krok CD1: Model Core Data i PersistenceController
+
+**Cel:** przygotować stos Core Data (model, encje, kontener), na którym serwis list będzie zapisywał dane.
+
+**Faza:** logika (bez zmian w UI)
+
+**Zakres**
+- Wchodzi: model `MyList.xcdatamodeld` z encjami `ShoppingListEntity` i `ShoppingItemEntity` zgodnie z „Modelem danych” (relacje lista ↔ sublisty i lista ↔ pozycje z odwrotnościami i usuwaniem kaskadowym, atrybuty opcjonalne lub z wartością domyślną, indeksy po `id`, bez ograniczeń unikalności); konwersja encji na `ShoppingList` i `ShoppingItem`; `PersistenceController` z `NSPersistentCloudKitContainer` (synchronizacja wyłączona), magazyn na dysku albo w pamięci, śledzenie historii zmian, konteksty w tle; wstawianie list do testów i podglądów; testy.
+- Nie wchodzi: podpięcie serwisu list (krok CD2); ładowanie magazynu przy starcie (krok CD3); synchronizacja iCloud (etap 3).
+
+**Pliki do utworzenia / zmiany**
+- `Core/Persistence/MyList.xcdatamodeld` – model danych.
+- `Core/Persistence/ShoppingListEntity.swift`, `Core/Persistence/ShoppingItemEntity.swift` – encje i `toModel()`.
+- `Core/Persistence/PersistenceController.swift` – kontener, `loadStores()`, `newBackgroundContext()`, `insert(_:)`.
+- `Core/Persistence/PersistenceError.swift` – `storeLoadFailed`, `saveFailed`.
+- `MyListTests/PersistenceControllerTests.swift` – testy.
+
+**Oczekiwane zachowanie**
+- Brak zmian widocznych dla użytkownika.
+
+**Testy**
+- `PersistenceController`: zapisane listy z sublistami i pozycjami wracają bez zmian; usunięcie listy usuwa kaskadowo sublisty i pozycje.
+
+**Kryteria „gotowe”**
+- [ ] Projekt się buduje bez ostrzeżeń
+- [ ] Testy przechodzą
+
+### Krok CD2: Serwis list na Core Data
+
+**Cel:** `ListsDataServiceImp` zapisuje i odczytuje listy, sublisty i pozycje w Core Data zamiast w pamięci.
+
+**Faza:** logika
+
+**Zakres**
+- Wchodzi: wszystkie operacje `ListsDataService` na magazynie Core Data, każda w nowym kontekście w tle; na zewnątrz tylko struktury `ShoppingList` i `ShoppingItem`; błąd zapisu jako `ListsDataServiceError.saveFailed`; serwis dla podglądów na magazynie w pamięci; dostosowanie testów.
+- Nie wchodzi: magazyn na dysku w aplikacji – do kroku CD3 aplikacja używa magazynu w pamięci (`TODO(step-CD3)`); lista domyślna.
+
+**Pliki do utworzenia / zmiany**
+- `Core/Services/ListsDataService.swift` – implementacja na `PersistenceController`.
+- `Core/Services/ListsDataServiceError.swift` – `saveFailed`.
+- `Core/Persistence/ListsDataServiceImp+Preview.swift` – serwis z przykładowymi listami dla podglądów.
+- `MyApp.swift`, widoki z `#Preview` – serwis podglądowy.
+- `MyListTests/…` – testy serwisu i zaślepki.
+
+**Oczekiwane zachowanie**
+- Aplikacja działa jak dotąd; dane nadal znikają po zamknięciu (magazyn w pamięci).
+
+**Testy**
+- `ListsDataServiceImp`: wszystkie operacje na listach, sublistach i pozycjach na magazynie w pamięci, w tym błędy `listNotFound`, `sublistNotFound`, `itemNotFound`.
+
+**Kryteria „gotowe”**
+- [ ] Projekt się buduje bez ostrzeżeń
+- [ ] Testy przechodzą
+
+### Krok CD3: Magazyn na dysku ładowany na ekranie startowym
+
+**Cel:** dane przetrwają zamknięcie aplikacji; magazyn ładuje się na ekranie startowym, a błąd ładowania nie blokuje aplikacji.
+
+**Faza:** UI i logika
+
+**Zakres**
+- Wchodzi: jeden `PersistenceController` na dysku tworzony w `MyApp` i wstrzykiwany do serwisów; ładowanie magazynu w `StartupService` poza wątkiem głównym, równolegle ze sprawdzeniem konta iCloud; przejście do list dopiero po załadowaniu danych; alert błędu ładowania („Spróbuj ponownie”, „Zacznij od nowa”) i pytanie o potwierdzenie rozpoczęcia od nowa; odsunięcie uszkodzonego magazynu (z plikami `-wal` i `-shm`) jako kopii `-damaged-<czas>` i start z pustym magazynem; testy.
+- Nie wchodzi: odzyskiwanie danych z kopii; czyszczenie historii zmian; synchronizacja iCloud (etap 3); lista domyślna.
+
+**Pliki do utworzenia / zmiany**
+- `Core/Persistence/PersistenceController.swift` – `init(storeURL:)`, ponowne `loadStores()` bez skutku po załadowaniu, `resetStores()`.
+- `Core/Persistence/PersistenceError.swift` – `storeResetFailed`.
+- `Core/Services/StartupService.swift` – `loadData()`, `resetData()`.
+- `Core/Services/StartupServiceError.swift` – `dataLoadFailed`, `dataResetFailed`.
+- `Screens/Root/RootViewModel.swift` – ładowanie danych w `start()`, `retryDataLoad()`, `startOverTapped()`, `cancelStartOver()`, `confirmStartOver()`.
+- `Screens/Root/RootView.swift` – alert błędu ładowania i alert potwierdzenia; podgląd „Data load failed”.
+- `MyApp.swift` – tworzenie serwisów na wspólnym `PersistenceController`.
+- `Localizable.xcstrings` – `dataLoadAlert.title`, `dataLoadAlert.message`, `dataLoadAlert.retry`, `dataLoadAlert.startOver`, `resetDataAlert.title`, `resetDataAlert.message`, `resetDataAlert.startOver` (EN, PL).
+- `MyListTests/PersistenceControllerTests.swift`, `MyListTests/StartupServiceImpTests.swift`, `MyListTests/RootViewModelTests.swift` – testy.
+
+**Oczekiwane zachowanie**
+- Listy, sublisty i pozycje zostają po zamknięciu i ponownym uruchomieniu aplikacji.
+- Przy błędzie ładowania aplikacja zostaje na ekranie startowym z alertem „Nie można wczytać list”.
+- „Spróbuj ponownie” powtarza start; „Zacznij od nowa” pyta o potwierdzenie, a po nim przechodzi do pustego ekranu list (albo alertu iCloud); „Anuluj” wraca do alertu błędu.
+
+**Testy**
+- `PersistenceController`: dane zapisane na dysku odczytuje nowy kontroler; ponowne ładowanie zachowuje magazyn; uszkodzony plik nie ładuje się, a `resetStores()` odsuwa go i daje pusty, działający magazyn.
+- `StartupServiceImp`: ładowanie magazynu w pamięci się udaje; błąd ładowania i odsuwania zamienia się na `dataLoadFailed` i `dataResetFailed`.
+- `RootViewModel`: przejście do list albo alert iCloud po załadowaniu danych; alert danych bez alertu iCloud przy błędzie; ponowienie; rozpoczęcie od nowa (potwierdzenie, anulowanie, sukces, błąd).
+
+**Kryteria „gotowe”**
+- [ ] Projekt się buduje bez ostrzeżeń
+- [ ] Testy przechodzą
+- [ ] Dane zostają po ponownym uruchomieniu aplikacji
+- [ ] Alert błędu i „Zacznij od nowa” działają na symulatorze (podgląd „Data load failed”)
 
 ## Architektura i technologie
 

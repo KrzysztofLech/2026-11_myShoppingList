@@ -42,7 +42,42 @@ struct RootView: View {
 		} message: {
 			Text(.iCloudAlertMessage)
 		}
+		.alert(.dataLoadAlertTitle, isPresented: $viewModel.isDataLoadAlertPresented) {
+			dataLoadAlertActions
+		} message: {
+			Text(.dataLoadAlertMessage)
+		}
+		.actionAlert(
+			.resetDataAlertTitle,
+			isPresented: $viewModel.isResetDataAlertPresented,
+			message: .resetDataAlertMessage,
+			confirmTitle: .resetDataAlertStartOver,
+			confirmRole: .destructive
+		) {
+			await viewModel.confirmStartOver()
+		} onCancel: {
+			viewModel.cancelStartOver()
+		}
 	}
+
+	// MARK: - Alert błędu ładowania danych
+
+	/// Przyciski ponownej próby załadowania danych i rozpoczęcia od nowa.
+	@ViewBuilder
+	private var dataLoadAlertActions: some View {
+		Button(.dataLoadAlertRetry) {
+			Task {
+				await viewModel.retryDataLoad()
+			}
+		}
+		// Bez roli `.destructive` – inaczej system dodaje „Anuluj”, który zostawiłby pusty ekran startowy.
+		// Ostrzeżenie pokazuje dopiero pytanie o potwierdzenie.
+		Button(.dataLoadAlertStartOver) {
+			viewModel.startOverTapped()
+		}
+	}
+
+	// MARK: - Ustawienia
 
 	/// Otwiera aplikację Ustawienia; iOS nie udostępnia publicznego linku bezpośrednio do ustawień iCloud.
 	private func openSettings() {
@@ -56,7 +91,7 @@ struct RootView: View {
 #Preview("iCloud available") {
 	RootView(
 		viewModel: RootViewModel(
-			startupService: StartupServiceImp(accountStatus: { .available }),
+			startupService: StartupServiceImp(loadStores: {}, accountStatus: { .available }),
 			listsDataService: ListsDataServiceImp.preview
 		)
 	)
@@ -65,8 +100,21 @@ struct RootView: View {
 #Preview("iCloud unavailable") {
 	RootView(
 		viewModel: RootViewModel(
-			startupService: StartupServiceImp(accountStatus: { .noAccount }),
+			startupService: StartupServiceImp(loadStores: {}, accountStatus: { .noAccount }),
 			listsDataService: ListsDataServiceImp.preview
+		)
+	)
+}
+
+#Preview("Data load failed") {
+	RootView(
+		viewModel: RootViewModel(
+			// Ładowanie zawsze się nie udaje; „Zacznij od nowa” prowadzi do pustego ekranu list.
+			startupService: StartupServiceImp(
+				loadStores: { throw PersistenceError.storeLoadFailed(CocoaError(.fileReadCorruptFile)) },
+				accountStatus: { .available }
+			),
+			listsDataService: ListsDataServiceImp.preview(lists: [])
 		)
 	)
 }

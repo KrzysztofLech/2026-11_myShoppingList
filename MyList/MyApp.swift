@@ -2,10 +2,15 @@ import SwiftUI
 
 @main struct MyApp: App {
 
-	// Wszystkie serwisy aplikacji tworzone w jednym miejscu.
-	private let startupService: any StartupService = StartupServiceImp()
-	// TODO(step-CD3): magazyn na dysku ładowany na ekranie startowym
-	private let listsDataService: any ListsDataService = ListsDataServiceImp.preview(lists: [])
+	private let persistence: PersistenceController
+	private let startupService: any StartupService
+	private let listsDataService: any ListsDataService
+
+	init() {
+		persistence = PersistenceController()
+		startupService = StartupServiceImp(persistence: persistence)
+		listsDataService = ListsDataServiceImp(persistence: persistence)
+	}
 
 	var body: some Scene {
 		WindowGroup {

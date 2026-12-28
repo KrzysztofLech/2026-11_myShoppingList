@@ -101,7 +101,66 @@ struct PersistenceControllerTests {
 		#expect(emptyCount == 0)
 	}
 
+	// MARK: - Magazyn na dysku
+
+	@Test func dataSavedOnDiskIsReadByNewController() throws {
+		let folder = try makeTemporaryFolder()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let storeURL = folder.appending(path: "MyList.sqlite")
+		let writer = PersistenceController(storeURL: storeURL)
+		try writer.loadStores()
+		try writer.insert(ShoppingList.samples)
+
+		let reader = PersistenceController(storeURL: storeURL)
+		try reader.loadStores()
+
+		let lists = try fetch(from: reader) { context in
+			try mainListEntities(in: context).compactMap { $0.toModel() }
+		}
+		#expect(lists == ShoppingList.samples)
+	}
+
+	@Test func loadingStoresTwiceKeepsLoadedStore() throws {
+		let persistence = try makePersistence(lists: ShoppingList.samples)
+
+		try persistence.loadStores()
+
+		let count = try fetch(from: persistence) { try $0.count(for: ShoppingListEntity.fetchRequest()) }
+		#expect(count > 0)
+	}
+
+	@Test func damagedStoreFailsToLoadAndResetMovesItAside() throws {
+		let folder = try makeTemporaryFolder()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let storeURL = folder.appending(path: "MyList.sqlite")
+		try Data("not a database".utf8).write(to: storeURL)
+		let persistence = PersistenceController(storeURL: storeURL)
+
+		#expect {
+			try persistence.loadStores()
+		} throws: { error in
+			guard case PersistenceError.storeLoadFailed = error else { return false }
+
+			return true
+		}
+
+		try persistence.resetStores()
+		try persistence.insert([ShoppingList.samples[2]])
+
+		let files = try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
+		let count = try fetch(from: persistence) { try $0.count(for: ShoppingListEntity.fetchRequest()) }
+		#expect(files.contains { $0.hasPrefix("MyList-damaged-") && $0.hasSuffix(".sqlite") })
+		#expect(count == 1)
+	}
+
 	// MARK: - Pomocnicze
+
+	/// Nowy, pusty folder tymczasowy na plik magazynu.
+	private func makeTemporaryFolder() throws -> URL {
+		let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		return folder
+	}
 
 	/// Nowy kontroler w pamięci z załadowanym magazynem i wstawionymi listami.
 	private func makePersistence(lists: [ShoppingList]) throws -> PersistenceController {

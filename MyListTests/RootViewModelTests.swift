@@ -5,11 +5,14 @@ import Testing
 @MainActor
 struct RootViewModelTests {
 
-	/// Zaślepka serwisu startu z kontrolowanym statusem konta iCloud lub błędem jego sprawdzenia.
+	/// Zaślepka serwisu startu z kontrolowanym statusem konta iCloud lub błędem jego sprawdzenia
+	/// oraz z opcjonalnymi błędami ładowania danych i rozpoczynania od nowa.
 	private struct StartupServiceStub: StartupService {
 
 		var error: (any Error)?
 		var iCloudAccountAvailable = true
+		var dataLoadError: (any Error)?
+		var dataResetError: (any Error)?
 
 		func isICloudAccountAvailable() async throws -> Bool {
 			if let error {
@@ -18,24 +21,50 @@ struct RootViewModelTests {
 			return iCloudAccountAvailable
 		}
 
+		func loadData() async throws {
+			if let dataLoadError {
+				throw dataLoadError
+			}
+		}
+
+		func resetData() async throws {
+			if let dataResetError {
+				throw dataResetError
+			}
+		}
+
 	}
 
 	/// Zaślepka serwisu startu, której status konta iCloud można zmienić w trakcie testu.
 	private actor ChangingStartupServiceStub: StartupService {
 
 		private var iCloudAccountAvailable: Bool
+		private var dataLoadError: (any Error)?
 
-		init(iCloudAccountAvailable: Bool) {
+		init(iCloudAccountAvailable: Bool, dataLoadError: (any Error)? = nil) {
 			self.iCloudAccountAvailable = iCloudAccountAvailable
+			self.dataLoadError = dataLoadError
 		}
 
 		func setICloudAccountAvailable(_ isAvailable: Bool) {
 			iCloudAccountAvailable = isAvailable
 		}
 
+		func setDataLoadError(_ error: (any Error)?) {
+			dataLoadError = error
+		}
+
 		func isICloudAccountAvailable() async throws -> Bool {
 			iCloudAccountAvailable
 		}
+
+		func loadData() async throws {
+			if let dataLoadError {
+				throw dataLoadError
+			}
+		}
+
+		func resetData() async throws {}
 
 	}
 
@@ -163,6 +192,127 @@ struct RootViewModelTests {
 		await listsViewModel.loadLists()
 
 		#expect(listsViewModel.lists == lists)
+	}
+
+	// MARK: - Ładowanie danych
+
+	@Test func loadedDataAndAvailableICloudSwitchToLists() async throws {
+		let viewModel = try makeViewModel()
+
+		await viewModel.start()
+
+		#expect(viewModel.route == .lists)
+		#expect(viewModel.isDataLoadAlertPresented == false)
+		#expect(viewModel.isICloudAlertPresented == false)
+	}
+
+	@Test func loadedDataWithoutICloudShowsOnlyICloudAlert() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(iCloudAccountAvailable: false))
+
+		await viewModel.start()
+
+		#expect(viewModel.route == .splash)
+		#expect(viewModel.isICloudAlertPresented)
+		#expect(viewModel.isDataLoadAlertPresented == false)
+	}
+
+	@Test func failedDataLoadShowsDataAlertAndKeepsSplash() async throws {
+		let viewModel = try makeViewModel(
+			StartupServiceStub(iCloudAccountAvailable: false, dataLoadError: CancellationError())
+		)
+
+		await viewModel.start()
+
+		#expect(viewModel.route == .splash)
+		#expect(viewModel.isDataLoadAlertPresented)
+		#expect(viewModel.isICloudAlertPresented == false)
+	}
+
+	@Test func retryAfterFixedDataLoadSwitchesToLists() async throws {
+		let startupService = ChangingStartupServiceStub(
+			iCloudAccountAvailable: true,
+			dataLoadError: CancellationError()
+		)
+		let viewModel = try makeViewModel(startupService)
+		await viewModel.start()
+
+		await startupService.setDataLoadError(nil)
+		await viewModel.retryDataLoad()
+
+		#expect(viewModel.route == .lists)
+		#expect(viewModel.isDataLoadAlertPresented == false)
+	}
+
+	@Test func retryWithStillFailingDataLoadShowsDataAlertAgain() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(dataLoadError: CancellationError()))
+		await viewModel.start()
+
+		await viewModel.retryDataLoad()
+
+		#expect(viewModel.route == .splash)
+		#expect(viewModel.isDataLoadAlertPresented)
+	}
+
+	// MARK: - Zaczynanie od nowa
+
+	@Test func startOverTappedShowsConfirmationInsteadOfDataAlert() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(dataLoadError: CancellationError()))
+		await viewModel.start()
+
+		viewModel.startOverTapped()
+
+		#expect(viewModel.isResetDataAlertPresented)
+		#expect(viewModel.isDataLoadAlertPresented == false)
+	}
+
+	@Test func cancellingStartOverShowsDataAlertAgain() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(dataLoadError: CancellationError()))
+		await viewModel.start()
+		viewModel.startOverTapped()
+
+		viewModel.cancelStartOver()
+
+		#expect(viewModel.isDataLoadAlertPresented)
+		#expect(viewModel.isResetDataAlertPresented == false)
+		#expect(viewModel.route == .splash)
+	}
+
+	@Test func confirmedStartOverSwitchesToLists() async throws {
+		let viewModel = try makeViewModel(StartupServiceStub(dataLoadError: CancellationError()))
+		await viewModel.start()
+		viewModel.startOverTapped()
+
+		await viewModel.confirmStartOver()
+
+		#expect(viewModel.route == .lists)
+		#expect(viewModel.isResetDataAlertPresented == false)
+		#expect(viewModel.isDataLoadAlertPresented == false)
+	}
+
+	@Test func confirmedStartOverWithoutICloudShowsICloudAlert() async throws {
+		let viewModel = try makeViewModel(
+			StartupServiceStub(iCloudAccountAvailable: false, dataLoadError: CancellationError())
+		)
+		await viewModel.start()
+		viewModel.startOverTapped()
+
+		await viewModel.confirmStartOver()
+
+		#expect(viewModel.route == .splash)
+		#expect(viewModel.isICloudAlertPresented)
+	}
+
+	@Test func failedStartOverShowsDataAlertAgain() async throws {
+		let viewModel = try makeViewModel(
+			StartupServiceStub(dataLoadError: CancellationError(), dataResetError: CancellationError())
+		)
+		await viewModel.start()
+		viewModel.startOverTapped()
+
+		await viewModel.confirmStartOver()
+
+		#expect(viewModel.route == .splash)
+		#expect(viewModel.isDataLoadAlertPresented)
 	}
 
 }

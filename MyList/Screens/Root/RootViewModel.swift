@@ -17,6 +17,12 @@ final class RootViewModel {
 	/// Czy pokazać alert o braku konta iCloud.
 	var isICloudAlertPresented = false
 
+	/// Czy pokazać alert o błędzie ładowania danych.
+	var isDataLoadAlertPresented = false
+
+	/// Czy pokazać pytanie o potwierdzenie rozpoczęcia od nowa (z pustym magazynem danych).
+	var isResetDataAlertPresented = false
+
 	private let startupService: any StartupService
 	private let listsDataService: any ListsDataService
 	private let minimumSplashDuration: Duration
@@ -34,17 +40,64 @@ final class RootViewModel {
 		self.minimumSplashDuration = minimumSplashDuration
 	}
 
-	/// Sprawdza konto iCloud, pokazując ekran startowy co najmniej `minimumSplashDuration`.
-	/// Przy dostępnym koncie przechodzi do kolejnego ekranu, w przeciwnym razie pokazuje alert.
+	/// Ładuje dane i równolegle sprawdza konto iCloud, pokazując ekran startowy co najmniej `minimumSplashDuration`.
+	/// Przy błędzie ładowania danych pokazuje alert danych i zostaje na ekranie startowym (alert iCloud nie ma
+	/// wtedy sensu). Gdy dane są załadowane: przy dostępnym koncie przechodzi do list, w przeciwnym razie
+	/// pokazuje alert iCloud.
 	func start() async {
 		let clock = ContinuousClock()
 		let deadline = clock.now + minimumSplashDuration
-		let isICloudAccountAvailable = await checkICloudAccount()
+		async let isDataLoaded = loadData()
+		async let isICloudAccountAvailable = checkICloudAccount()
+		let (dataLoaded, iCloudAccountAvailable) = await (isDataLoaded, isICloudAccountAvailable)
 
 		try? await Task.sleep(until: deadline, clock: clock)
 
-		showNextScreen(isICloudAccountAvailable: isICloudAccountAvailable)
+		guard dataLoaded else {
+			isDataLoadAlertPresented = true
+			return
+		}
+
+		showNextScreen(isICloudAccountAvailable: iCloudAccountAvailable)
 	}
+
+	// MARK: - Błąd ładowania danych
+
+	/// Użytkownik ponawia próbę załadowania danych z alertu błędu.
+	func retryDataLoad() async {
+		isDataLoadAlertPresented = false
+		await start()
+	}
+
+	/// Użytkownik wybiera w alercie błędu rozpoczęcie od nowa; pokazuje pytanie o potwierdzenie.
+	func startOverTapped() {
+		isDataLoadAlertPresented = false
+		isResetDataAlertPresented = true
+	}
+
+	/// Użytkownik rezygnuje z rozpoczęcia od nowa; wraca alert błędu ładowania danych.
+	func cancelStartOver() {
+		isResetDataAlertPresented = false
+		isDataLoadAlertPresented = true
+	}
+
+	/// Użytkownik potwierdza rozpoczęcie od nowa: magazyn zostaje odsunięty, a aplikacja startuje z pustym.
+	/// Przy błędzie wraca alert błędu ładowania danych.
+	func confirmStartOver() async {
+		isResetDataAlertPresented = false
+
+		do {
+			try await startupService.resetData()
+		} catch {
+			AppLogger.error("Starting over failed: \(error)")
+			isDataLoadAlertPresented = true
+			return
+		}
+
+		showNextScreen(isICloudAccountAvailable: await checkICloudAccount())
+	}
+
+	// MARK: - iCloud
 
 	/// Użytkownik akceptuje pracę bez synchronizacji iCloud.
 	func continueWithoutICloud() {
@@ -83,6 +136,18 @@ final class RootViewModel {
 
 		AppLogger.success("iCloud account available")
 		route = .lists
+	}
+
+	/// Ładuje dane; zwraca `false` przy błędzie.
+	private func loadData() async -> Bool {
+		do {
+			try await startupService.loadData()
+			AppLogger.success("Data loaded")
+			return true
+		} catch {
+			AppLogger.error("Data load failed: \(error)")
+			return false
+		}
 	}
 
 	/// Zwraca status konta iCloud; błąd sprawdzenia traktuje jak brak konta, żeby nie blokować ekranu startowego.
