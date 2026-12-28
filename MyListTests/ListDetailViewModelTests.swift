@@ -30,6 +30,10 @@ struct ListDetailViewModelTests {
 			ShoppingList(name: name, createdAt: Date())
 		}
 
+		func moveLists(ids: [UUID], beforeListID: UUID?) async throws -> [ShoppingList] {
+			[]
+		}
+
 		func renameList(id: UUID, name: String) async throws {}
 
 		func deleteList(id: UUID) async throws {}

@@ -7,8 +7,8 @@ nonisolated struct ShoppingList: Identifiable, Hashable, Sendable {
 	let id: UUID
 	var name: String
 
-	let createdAt: Date				// Data utworzenia; listy wyświetlane są według niej rosnąco.
-	var sortOrder: Double			// Kolejność ręczna, na przyszłość; na razie nieużywana.
+	let createdAt: Date				// Data utworzenia; przy równym `sortOrder` decyduje o kolejności.
+	var sortOrder: Double			// Kolejność ręczna list głównych; sublisty na razie według daty utworzenia.
 
 	var items: [ShoppingItem]
 	var sublists: [ShoppingList]	// Tylko jeden poziom: sublista nie ma własnych sublist (pilnuje aplikacja).

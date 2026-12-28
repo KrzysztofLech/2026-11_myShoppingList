@@ -5,13 +5,20 @@ import CoreData
 // MARK: - Protokół
 
 nonisolated protocol ListsDataService: Sendable {
+	/// Zwraca listy główne w kolejności wyświetlania (według `sortOrder`).
 	func mainLists() async throws -> [ShoppingList]
 
 	/// Zwraca listę główną o podanym identyfikatorze – z jej pozycjami i sublistami.
 	func list(id: UUID) async throws -> ShoppingList
 
-	/// Tworzy nową listę główną o podanej nazwie i dopisuje ją na koniec list głównych.
+	/// Tworzy nową listę główną o podanej nazwie i dopisuje ją na koniec list głównych
+	/// (`sortOrder` większy od pozostałych).
 	func createList(name: String) async throws -> ShoppingList
+
+	/// Przenosi listy główne przed listę `beforeListID` lub – gdy jest `nil` – na koniec, zmieniając ich
+	/// `sortOrder`. Przenoszone listy zachowują swoją wzajemną kolejność. Zwraca zmienione listy
+	/// (z nowym `sortOrder`).
+	func moveLists(ids: [UUID], beforeListID: UUID?) async throws -> [ShoppingList]
 
 	/// Zmienia nazwę listy głównej.
 	func renameList(id: UUID, name: String) async throws
@@ -65,11 +72,7 @@ nonisolated final class ListsDataServiceImp: ListsDataService {
 
 	func mainLists() async throws -> [ShoppingList] {
 		try await perform { context in
-			let request = ShoppingListEntity.fetchRequest()
-			request.predicate = NSPredicate(format: "parent == nil")
-			request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
-			request.relationshipKeyPathsForPrefetching = ["items", "sublists", "sublists.items"]
-			return try context.fetch(request).compactMap { $0.toModel() }
+			try Self.fetchMainLists(in: context).compactMap { $0.toModel() }.sortedForDisplay()
 		}
 	}
 
@@ -85,9 +88,35 @@ nonisolated final class ListsDataServiceImp: ListsDataService {
 
 	func createList(name: String) async throws -> ShoppingList {
 		try await perform { context in
-			let list = ShoppingList(name: name, createdAt: Date())
+			let sortOrder = try Self.fetchMainLists(in: context).compactMap { $0.toModel() }.nextSortOrder
+			let list = ShoppingList(name: name, createdAt: Date(), sortOrder: sortOrder)
 			Self.insert(list, parent: nil, into: context)
 			return list
+		}
+	}
+
+	func moveLists(ids: [UUID], beforeListID: UUID?) async throws -> [ShoppingList] {
+		try await perform { context in
+			let entities = try Self.fetchMainLists(in: context)
+			let lists = entities.compactMap { $0.toModel() }
+
+			if let missingID = (ids + [beforeListID].compactMap { $0 }).first(where: { id in
+				!lists.contains { $0.id == id }
+			}) {
+				throw ListsDataServiceError.listNotFound(id: missingID)
+			}
+
+			let sortOrders = lists.sortOrdersAfterMoving(ids, before: beforeListID)
+			var movedLists: [ShoppingList] = []
+			for entity in entities {
+				guard let id = entity.id, let sortOrder = sortOrders[id] else { continue }
+
+				entity.sortOrder = sortOrder
+				if let list = entity.toModel() {
+					movedLists.append(list)
+				}
+			}
+			return movedLists.sortedForDisplay()
 		}
 	}
 
@@ -272,6 +301,14 @@ nonisolated final class ListsDataServiceImp: ListsDataService {
 	}
 
 	// MARK: - Wyszukiwanie
+
+	/// Wszystkie listy główne (bez określonej kolejności) z pozycjami i sublistami.
+	private static func fetchMainLists(in context: NSManagedObjectContext) throws -> [ShoppingListEntity] {
+		let request = ShoppingListEntity.fetchRequest()
+		request.predicate = NSPredicate(format: "parent == nil")
+		request.relationshipKeyPathsForPrefetching = ["items", "sublists", "sublists.items"]
+		return try context.fetch(request)
+	}
 
 	/// Lista główna o podanym identyfikatorze; rzuca błąd, gdy jej nie ma.
 	private static func fetchList(id: UUID, in context: NSManagedObjectContext) throws -> ShoppingListEntity {

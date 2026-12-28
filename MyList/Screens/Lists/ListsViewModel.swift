@@ -145,6 +145,42 @@ final class ListsViewModel {
 		AppLogger.info("UI: tapped 'Cancel' in new list alert")
 	}
 
+	// MARK: - Zmiana kolejności list
+
+	/// Użytkownik przeciągnął listy w nowe miejsce: przed listę `beforeListID` albo – gdy jest `nil` – na koniec.
+	/// Kolejność wynika z `sortOrder`, więc zmienia się tylko `sortOrder` przenoszonych list. Nowa kolejność
+	/// widoczna od razu, żeby upuszczona lista nie wracała na chwilę na stare miejsce; po sukcesie listy są
+	/// podmieniane na zwrócone przez serwis, przy błędzie przywracana jest poprzednia kolejność.
+	func listsMoved(_ ids: [UUID], before beforeListID: UUID?) async {
+		guard !ids.isEmpty else { return }
+
+		let previousLists = lists
+		let sortOrders = previousLists.sortOrdersAfterMoving(ids, before: beforeListID)
+		let movedLists = previousLists
+			.map { list in
+				var list = list
+				list.sortOrder = sortOrders[list.id] ?? list.sortOrder
+				return list
+			}
+			.sortedForDisplay()
+
+		// Upuszczenie w tym samym miejscu nie zmienia kolejności – bez wywołania serwisu.
+		guard movedLists.map(\.id) != previousLists.map(\.id) else { return }
+
+		lists = movedLists
+		do {
+			let changedLists = try await listsDataService.moveLists(ids: ids, beforeListID: beforeListID)
+			for list in changedLists {
+				guard let index = lists.firstIndex(where: { $0.id == list.id }) else { continue }
+
+				lists[index] = list
+			}
+		} catch {
+			AppLogger.error("Moving lists failed: \(error)")
+			lists = previousLists
+		}
+	}
+
 	// MARK: - Detale listy
 
 	/// Tworzy ViewModel ekranu detali dla wybranej listy; przekazywany jest tylko jej identyfikator,

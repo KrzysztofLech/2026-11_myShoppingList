@@ -32,7 +32,7 @@ Czym ma się wyróżniać:
 | Kod | Git + prywatne repozytorium GitHub (Krzysztof tworzy je sam, potem podłączamy do projektu). Większość kodu pisze AI małymi etapami, każdy etap jako osobny PR do przeglądu; część kodu Krzysztof pisze sam. |
 | Kolejność prac | Najpierw działający prototyp aplikacji, potem projekt UI w Figma i  jego implementacja. |
 | Ekran startowy | Minimum 1 s, potem czeka na zakończenie synchronizacji. |
-| Kolejność list | Listy i sublisty w kolejności utworzenia. Na razie bez żadnego sortowania. |
+| Kolejność list | Listy główne w kolejności ręcznej – użytkownik zmienia ją, przeciągając listy; nowa lista trafia na koniec. Sublisty w kolejności utworzenia. Na razie bez żadnego sortowania. |
 | Usuwanie listy głównej | Po potwierdzeniu usuwa listę razem z sublistami i pozycjami. Przy liście udostępnionej ostrzeżenie, że zniknie też u innych uczestników. |
 | Lista w v1 | Tylko nazwa. Ikona i kolor w kolejnym etapie, razem z projektem w Figma. |
 | Autor zmian | Model danych od początku zapisuje, kto i kiedy dodał oraz odhaczył pozycję. Wyświetlanie (np. „dodała Ania”, „kupił Tomek, 14:20”) odłożone na później. |
@@ -77,7 +77,7 @@ Prototyp ma trzy główne ekrany. Wygląd zostanie dopracowany w Figma; na tym e
 - **Dokładnie jedna lista:** ekran jest pomijany, aplikacja od razu pokazuje tę listę.
 - **Kilka list:** użytkownik może oznaczyć jedną listę jako „otwieraną automatycznie”. Jeśli to zrobi, po uruchomieniu od razu pokazuje się ta lista; jeśli nie, po uruchomieniu widać ekran z dostępnymi listami.
 - Z detali listy zawsze da się wrócić do ekranu list.
-- Listy są wyświetlane w kolejności utworzenia (bez sortowania).
+- Listy są wyświetlane w kolejności ręcznej (`sortOrder`); nowa lista trafia na koniec. Kolejność zmienia się przeciągnięciem listy (przytrzymanie wiersza) i jest zapisywana. Bez sortowania.
 - Lista ma w v1 tylko nazwę; ikona i kolor dojdą razem z projektem w Figma.
 - Usunięcie listy głównej wymaga potwierdzenia i usuwa ją razem z sublistami i pozycjami. Przy liście udostępnionej potwierdzenie ostrzega, że lista zniknie też u innych uczestników.
 
@@ -116,7 +116,7 @@ Logika po ekranie startowym:
 - [ ] Tworzenie, zmiana nazwy i usuwanie list i sublist (jeden poziom)
 - [ ] Lista otwierana automatycznie (domyślna) i pomijanie ekranu list
 - [ ] Dodawanie, odhaczanie (wyszarzenie) i usuwanie pozycji; pozycja = nazwa
-- [ ] Zmiana kolejności pozycji
+- [ ] Zmiana kolejności pozycji i list głównych
 - [ ] Trwały zapis lokalny i działanie offline
 - [ ] Synchronizacja przez iCloud między urządzeniami tego samego konta
 - [ ] Udostępnianie listy głównej (CKShare) z uprawnieniami: odczyt / odhaczanie / pełna edycja
@@ -125,7 +125,7 @@ Logika po ekranie startowym:
 
 Bez powiadomień w v1, poza etapem współdzielenia (patrz etap 6).
 
-Później (poza v1): ilość, notatka i zdjęcie pozycji; ikona i kolor listy (razem z projektem w Figma); sortowanie list i sublist; wyświetlanie, kto i kiedy dodał lub odhaczył pozycję; warianty zachowania odhaczonych pozycji; kategorie / działy sklepu; podpowiedzi z historii; Siri / App Intents; tryb ciemny i dostępność (po projekcie w Figma).
+Później (poza v1): ilość, notatka i zdjęcie pozycji; ikona i kolor listy (razem z projektem w Figma); zmiana kolejności sublist; sortowanie list i sublist; wyświetlanie, kto i kiedy dodał lub odhaczył pozycję; warianty zachowania odhaczonych pozycji; kategorie / działy sklepu; podpowiedzi z historii; Siri / App Intents; tryb ciemny i dostępność (po projekcie w Figma).
 
 ## Etapy implementacji v1
 
@@ -380,7 +380,7 @@ Model w kodzie (`Core/Models/`) to struktury wartościowe `ShoppingList` i `Shop
 | ShoppingList | id | UUID | stałe (`let`) |
 | ShoppingList | name | String |  |
 | ShoppingList | createdAt | Date | stałe; listy wyświetlane według niej rosnąco |
-| ShoppingList | sortOrder | Double | domyślnie 0; kolejność ręczna na przyszłość, na razie nieużywana |
+| ShoppingList | sortOrder | Double | domyślnie 0; kolejność ręczna list głównych (przy równych wartościach decyduje data utworzenia); dla sublist na razie nieużywana |
 | ShoppingList | items | [ShoppingItem] | pozycje listy |
 | ShoppingList | sublists | [ShoppingList] | sublisty; tylko jeden poziom |
 | ShoppingItem | id | UUID | stałe (`let`) |
@@ -409,7 +409,7 @@ Lista otwierana automatycznie to ustawienie użytkownika, nie dane listy (patrz 
 - [x] **App Store czy prywatnie?** TestFlight, potem App Store, darmowa.
 - [ ] Lista otwierana automatycznie: wspólna dla wszystkich urządzeń (iCloud) czy osobna na każdym urządzeniu?
 - [x] **Czas ekranu startowego?** Minimum 1 s, potem czekanie na zakończenie synchronizacji.
-- [x] **Kolejność list i sublist?** Kolejność utworzenia, bez sortowania.
+- [x] **Kolejność list i sublist?** Listy główne w kolejności ręcznej (przeciąganie), sublisty w kolejności utworzenia; bez sortowania.
 - [x] **Usuwanie listy głównej?** Po potwierdzeniu usuwa wszystko (sublisty i pozycje); przy udostępnionej ostrzeżenie.
 - [x] **Ikona i kolor listy?** W v1 tylko nazwa; ikona i kolor razem z projektem w Figma.
 - [x] **Kto dodał / odhaczył?** Zapisywane w modelu od początku, wyświetlanie później.

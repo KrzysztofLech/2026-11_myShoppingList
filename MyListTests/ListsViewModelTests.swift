@@ -38,6 +38,13 @@ struct ListsViewModelTests {
 			return ShoppingList(name: name, createdAt: Date())
 		}
 
+		func moveLists(ids: [UUID], beforeListID: UUID?) async throws -> [ShoppingList] {
+			if let error {
+				throw error
+			}
+			return []
+		}
+
 		func renameList(id: UUID, name: String) async throws {
 			if let error {
 				throw error
@@ -86,13 +93,14 @@ struct ListsViewModelTests {
 
 	}
 
-	/// Zaślepka serwisu list, której błędy pobierania, zmiany nazwy i usuwania można włączyć w trakcie testu.
+	/// Zaślepka serwisu list, której błędy pobierania, zmiany nazwy, usuwania i przenoszenia można włączyć w trakcie testu.
 	private actor ChangingListsDataServiceStub: ListsDataService {
 
 		private let lists: [ShoppingList]
 		private var error: (any Error)?
 		private var deleteError: (any Error)?
 		private var renameError: (any Error)?
+		private var moveError: (any Error)?
 
 		init(lists: [ShoppingList]) {
 			self.lists = lists
@@ -108,6 +116,10 @@ struct ListsViewModelTests {
 
 		func setRenameError(_ error: any Error) {
 			renameError = error
+		}
+
+		func setMoveError(_ error: any Error) {
+			moveError = error
 		}
 
 		func mainLists() async throws -> [ShoppingList] {
@@ -127,6 +139,13 @@ struct ListsViewModelTests {
 
 		func createList(name: String) async throws -> ShoppingList {
 			ShoppingList(name: name, createdAt: Date())
+		}
+
+		func moveLists(ids: [UUID], beforeListID: UUID?) async throws -> [ShoppingList] {
+			if let moveError {
+				throw moveError
+			}
+			return []
 		}
 
 		func renameList(id: UUID, name: String) async throws {
@@ -406,6 +425,56 @@ struct ListsViewModelTests {
 		await viewModel.confirmDeleteList()
 
 		#expect(viewModel.lists == ShoppingList.samples)
+	}
+
+	// MARK: - Zmiana kolejności list
+
+	@Test func listsMovedShowsNewOrderAndSavesItInService() async throws {
+		let service = try makeListsDataService()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+		let lists = ShoppingList.samples
+
+		await viewModel.listsMoved([lists[2].id], before: lists[0].id)
+
+		#expect(viewModel.lists.map(\.id) == [lists[2].id, lists[0].id, lists[1].id])
+		#expect(try await service.mainLists() == viewModel.lists)
+	}
+
+	@Test func listsMovedToEndPutsListsLast() async throws {
+		let service = try makeListsDataService()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+		let lists = ShoppingList.samples
+
+		await viewModel.listsMoved([lists[0].id], before: nil)
+
+		#expect(viewModel.lists.map(\.id) == [lists[1].id, lists[2].id, lists[0].id])
+		#expect(try await service.mainLists() == viewModel.lists)
+	}
+
+	@Test func listsMovedToSamePlaceKeepsLists() async throws {
+		let service = try makeListsDataService()
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+		let lists = ShoppingList.samples
+
+		await viewModel.listsMoved([lists[1].id], before: lists[2].id)
+
+		#expect(viewModel.lists == lists)
+		#expect(try await service.mainLists() == lists)
+	}
+
+	@Test func failedMovingRestoresPreviousOrder() async {
+		let service = ChangingListsDataServiceStub(lists: ShoppingList.samples)
+		let viewModel = ListsViewModel(listsDataService: service)
+		await viewModel.loadLists()
+		let lists = ShoppingList.samples
+
+		await service.setMoveError(CancellationError())
+		await viewModel.listsMoved([lists[2].id], before: lists[0].id)
+
+		#expect(viewModel.lists == lists)
 	}
 
 	// MARK: - Detale listy

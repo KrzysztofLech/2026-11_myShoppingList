@@ -3,7 +3,7 @@ import Testing
 
 @testable import MyList
 
-struct ShoppingItemOrderTests {
+struct SortOrderTests {
 
 	private let date = Date()
 

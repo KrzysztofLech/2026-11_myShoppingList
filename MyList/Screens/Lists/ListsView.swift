@@ -17,7 +17,12 @@ struct ListsView: View {
 					ForEach(viewModel.lists) { list in
 						listRow(list)
 					}
+					// Listę można chwycić i przeciągnąć w inne miejsce.
+					.reorderable()
 				}
+			}
+			.reorderContainer(for: ShoppingList.self) { difference in
+				moveLists(difference)
 			}
 			// Śliwkowa poświata zamiast systemowej szarości – białe wiersze odcinają się od tła.
 			.scrollContentBackground(.hidden)
@@ -82,6 +87,23 @@ struct ListsView: View {
 			} onCancel: {
 				viewModel.cancelDeleteList()
 			}
+		}
+	}
+
+	// MARK: - Zmiana kolejności list
+
+	/// Przekazuje upuszczenie przeciąganych list do ViewModelu: przed którą listę trafiają (`nil` – na koniec).
+	/// `Task.immediate` ustawia nową kolejność jeszcze w trakcie upuszczenia (do pierwszego `await`), a zapis
+	/// w serwisie trwa dalej w tle. Zwykły `Task` zmieniałby listy chwilę później – przesuwane wiersze na moment
+	/// wracały na stare miejsca i znikały.
+	private func moveLists(_ difference: ReorderDifference<UUID, ReorderableSingleCollectionIdentifier>) {
+		let beforeListID: UUID? =
+			switch difference.destination.position {
+			case .before(let listID): listID
+			case .end: nil
+			}
+		Task.immediate {
+			await viewModel.listsMoved(difference.sources, before: beforeListID)
 		}
 	}
 
