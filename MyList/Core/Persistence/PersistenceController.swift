@@ -1,3 +1,4 @@
+import CloudKit
 import CoreData
 import Synchronization
 
@@ -9,8 +10,16 @@ nonisolated final class PersistenceController: Sendable {
 	/// Autor zmian zapisywany w historii zmian; pozwoli odróżnić zmiany aplikacji od zmian z iCloud.
 	private static let transactionAuthor = "app"
 
+	/// Autor zapisu po usunięciu duplikatów – inny niż aplikacji, żeby otwarte ekrany pobrały dane ponownie.
+	private static let deduplicationAuthor = "app.deduplication"
+
 	/// Argument uruchomienia (tylko DEBUG), który po załadowaniu magazynu tworzy schemat w CloudKit Development.
 	private static let initializeCloudKitSchemaArgument = "-initializeCloudKitSchema"
+
+	/// Jak długo trzymać historię zmian. Kontener CloudKit potrzebuje historii od ostatniego wysłania danych
+	/// do iCloud; gdy jej zabraknie, synchronizuje wszystko od nowa. Długi zapas chroni przed tym urządzenia,
+	/// które długo były offline, a historia i tak nie rośnie bez końca.
+	static let historyRetention: TimeInterval = 90 * 24 * 60 * 60
 
 	private let container: NSPersistentCloudKitContainer
 
@@ -105,6 +114,8 @@ nonisolated final class PersistenceController: Sendable {
 		viewContext.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
 		viewContext.transactionAuthor = Self.transactionAuthor
 
+		purgeHistory(before: Date.now.addingTimeInterval(-Self.historyRetention))
+
 		let syncState = cloudKitContainerIdentifier.map { "sync with \($0)" } ?? "no sync"
 		AppLogger.success("Persistence: store loaded (\(syncState))")
 
@@ -139,6 +150,22 @@ nonisolated final class PersistenceController: Sendable {
 			}
 		}
 	#endif
+
+	// MARK: - Historia zmian
+
+	/// Usuwa z historii zmian transakcje starsze niż `date`, żeby plik magazynu nie rósł bez końca.
+	/// Błąd tylko trafia do loggera – stara historia nie przeszkadza w działaniu aplikacji.
+	func purgeHistory(before date: Date) {
+		let context = container.newBackgroundContext()
+		context.performAndWait {
+			do {
+				try context.execute(NSPersistentHistoryChangeRequest.deleteHistory(before: date))
+				AppLogger.debug("Persistence: change history before \(date) purged")
+			} catch {
+				AppLogger.error("Persistence: purging change history failed: \(error)")
+			}
+		}
+	}
 
 	// MARK: - Zdarzenia CloudKit
 
@@ -188,7 +215,7 @@ nonisolated final class PersistenceController: Sendable {
 			forName: NSPersistentCloudKitContainer.eventChangedNotification,
 			object: container,
 			queue: nil
-		) { notification in
+		) { [self] notification in
 			guard
 				let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
 					as? NSPersistentCloudKitContainer.Event,
@@ -201,9 +228,36 @@ nonisolated final class PersistenceController: Sendable {
 				AppLogger.debug("Persistence: CloudKit \(Self.name(of: event.type)) finished")
 			}
 
-			if event.type == .import {
+			guard event.type == .import else { return }
+
+			// Duplikaty usuwane przed sygnałem końca pierwszego importu – ekran startowy pokaże już czyste dane.
+			removeDuplicates {
 				continuation.yield()
 				continuation.finish()
+			}
+		}
+	}
+
+	/// Usuwa duplikaty list i pozycji (patrz `DuplicateRemover`) w kontekście w tle, a potem wywołuje `completion`.
+	/// Nie blokuje wątku powiadomienia, bo kontener CloudKit może wtedy jeszcze korzystać z magazynu.
+	private func removeDuplicates(completion: @escaping @Sendable () -> Void) {
+		let context = newBackgroundContext()
+		context.transactionAuthor = Self.deduplicationAuthor
+		context.perform { [container] in
+			defer { completion() }
+
+			do {
+				let removedCount = try DuplicateRemover.removeDuplicates(in: context) { objectID in
+					container.recordID(for: objectID)?.recordName
+				}
+
+				guard removedCount > 0 else { return }
+
+				try context.save()
+				AppLogger.info("Persistence: removed \(removedCount) duplicates")
+			} catch {
+				AppLogger.error("Persistence: removing duplicates failed: \(error)")
+				context.rollback()
 			}
 		}
 	}
@@ -311,8 +365,9 @@ nonisolated final class PersistenceController: Sendable {
 	}
 
 	/// Sprawdza historię zmian po `token`: czy jest w niej transakcja innego autora niż aplikacja, oraz token
-	/// ostatniej transakcji (od niego zaczyna się następne sprawdzenie). Przy błędzie odczytu zgłasza zmianę,
-	/// żeby ekrany na wszelki wypadek pobrały dane ponownie.
+	/// ostatniej transakcji (od niego zaczyna się następne sprawdzenie). Przy błędzie odczytu (np. token
+	/// wskazuje usuniętą już historię) zgłasza zmianę, żeby ekrany na wszelki wypadek pobrały dane ponownie,
+	/// i zwraca bieżący token, żeby kolejne sprawdzenia nie kończyły się tym samym błędem.
 	func remoteTransactions(
 		after token: NSPersistentHistoryToken?
 	) -> (hasRemoteChanges: Bool, lastToken: NSPersistentHistoryToken?) {
@@ -328,7 +383,7 @@ nonisolated final class PersistenceController: Sendable {
 				return (hasRemoteChanges, transactions.last?.token ?? token)
 			} catch {
 				AppLogger.error("Persistence: reading change history failed: \(error)")
-				return (true, token)
+				return (true, container.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil))
 			}
 		}
 	}

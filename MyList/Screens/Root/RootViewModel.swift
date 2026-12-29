@@ -112,7 +112,7 @@ final class RootViewModel {
 
 	/// Użytkownik akceptuje pracę bez synchronizacji iCloud.
 	func continueWithoutICloud() {
-		AppLogger.info("UI: tapped 'Continue Without Sync'")
+		AppLogger.info("Continuing without iCloud sync")
 		route = .lists
 	}
 

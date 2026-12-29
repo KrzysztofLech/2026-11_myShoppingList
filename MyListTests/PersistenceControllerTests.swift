@@ -225,6 +225,42 @@ struct PersistenceControllerTests {
 		#expect(await changes.next() != nil)
 	}
 
+	// MARK: - Historia zmian
+
+	@Test func purgingHistoryRemovesTransactionsBeforeDate() throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+		try persistence.insert(ShoppingList.samples, transactionAuthor: Self.cloudKitImportAuthor)
+
+		persistence.purgeHistory(before: Date.now.addingTimeInterval(60))
+
+		#expect(persistence.remoteTransactions(after: nil).hasRemoteChanges == false)
+	}
+
+	@Test func purgingHistoryKeepsNewerTransactions() throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+		try persistence.insert(ShoppingList.samples, transactionAuthor: Self.cloudKitImportAuthor)
+
+		persistence.purgeHistory(before: Date.now.addingTimeInterval(-PersistenceController.historyRetention))
+
+		#expect(persistence.remoteTransactions(after: nil).hasRemoteChanges)
+	}
+
+	@Test func tokenOfPurgedHistoryReportsChangeOnceAndRecovers() throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+		try persistence.insert([ShoppingList.samples[0]])
+		let purgedToken = persistence.remoteTransactions(after: nil).lastToken
+		persistence.purgeHistory(before: Date.now.addingTimeInterval(60))
+		try persistence.insert([ShoppingList.samples[1]], transactionAuthor: Self.cloudKitImportAuthor)
+
+		let check = persistence.remoteTransactions(after: purgedToken)
+
+		#expect(check.hasRemoteChanges)
+		#expect(persistence.remoteTransactions(after: check.lastToken).hasRemoteChanges == false)
+	}
+
 	// MARK: - Pierwsze pobranie z iCloud
 
 	@Test func waitingForInitialImportWithoutSyncEndsAtOnce() async throws {

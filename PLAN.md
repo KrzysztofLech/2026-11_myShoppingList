@@ -118,7 +118,7 @@ Logika po ekranie startowym:
 - [ ] Dodawanie, odhaczanie (wyszarzenie) i usuwanie pozycji; pozycja = nazwa
 - [ ] Zmiana kolejności pozycji, list głównych i sublist
 - [ ] Trwały zapis lokalny i działanie offline
-- [ ] Synchronizacja przez iCloud między urządzeniami tego samego konta
+- [x] Synchronizacja przez iCloud między urządzeniami tego samego konta
 - [ ] Udostępnianie listy głównej (CKShare) z uprawnieniami: odczyt / odhaczanie / pełna edycja
 - [ ] Polski i angielski (String Catalog)
 - [ ] Dystrybucja przez TestFlight
@@ -497,8 +497,38 @@ Przed rozpoczęciem każdego kroku spisujemy jego specyfikację w tym formacie (
 **Kryteria „gotowe”**
 - [x] Projekt się buduje bez ostrzeżeń
 - [x] Testy przechodzą
-- [ ] Na telefonie z usuniętą i ponownie zainstalowaną aplikacją listy z iCloud widać od razu po ekranie startowym
-- [ ] W trybie samolotowym ekran startowy znika po około 3 s
+- [x] Na telefonie z usuniętą i ponownie zainstalowaną aplikacją listy z iCloud widać od razu po ekranie startowym
+- [x] W trybie samolotowym ekran startowy znika po około 3 s
+
+### Krok iC5: Usuwanie duplikatów po synchronizacji
+
+**Cel:** lista, sublista albo pozycja nie pojawia się dwa razy, gdy CloudKit dostarczy drugi egzemplarz tego samego obiektu (to samo `id`), np. po wylogowaniu i ponownym zalogowaniu do iCloud, kiedy kontener wysyła lokalne dane jeszcze raz.
+
+**Faza:** logika (bez zmian w UI)
+
+**Zakres**
+- Wchodzi: `DuplicateRemover` – wyszukuje listy (także sublisty) i pozycje o tym samym `id`, zostawia jeden egzemplarz, a pozycje i sublisty pozostałych przenosi do niego przed ich usunięciem; wybór egzemplarza jest jednakowy na wszystkich urządzeniach: najmniejsza nazwa rekordu CloudKit (`recordID(for:)`), egzemplarze jeszcze niewysłane przegrywają z wysłanymi; `PersistenceController` uruchamia usuwanie po każdym zakończonym imporcie z iCloud, przed sygnałem końca pierwszego importu (ekran startowy pokazuje już dane bez duplikatów); zapis z osobnym autorem, więc otwarte ekrany się odświeżają (krok iC3); testy.
+- Nie wchodzi: łączenie list o tej samej nazwie, ale różnych `id` (to różne listy); scalanie różnych wartości pól duplikatów (zostają wartości wybranego egzemplarza).
+
+**Pliki do utworzenia / zmiany**
+- `Core/Persistence/DuplicateRemover.swift` – wyszukiwanie i usuwanie duplikatów.
+- `Core/Persistence/PersistenceController.swift` – uruchamianie po imporcie.
+- `MyListTests/DuplicateRemoverTests.swift` – testy.
+
+**Oczekiwane zachowanie**
+- Po imporcie z duplikatami na ekranie zostaje jeden egzemplarz każdej listy, sublisty i pozycji, bez utraty pozycji.
+- Oba telefony zostawiają ten sam egzemplarz.
+
+**Testy**
+- Zdublowane listy z sublistami i pozycjami → po jednym egzemplarzu, pozycje i sublisty kompletne.
+- Pozycje różnych egzemplarzy listy trafiają do zachowanej listy.
+- Zostaje egzemplarz o najmniejszej nazwie rekordu; niewysłany przegrywa z wysłanym.
+- Bez duplikatów nic się nie zmienia.
+
+**Kryteria „gotowe”**
+- [x] Projekt się buduje bez ostrzeżeń
+- [x] Testy przechodzą
+- [x] Synchronizacja na telefonach działa jak po kroku iC4
 
 ## Architektura i technologie
 
