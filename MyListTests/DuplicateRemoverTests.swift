@@ -90,7 +90,7 @@ struct DuplicateRemoverTests {
 	@discardableResult
 	private func removeDuplicates(
 		in persistence: PersistenceController,
-		recordName: @escaping (NSManagedObject) -> String? = { _ in nil }
+		recordName: @escaping @Sendable (NSManagedObject) -> String? = { _ in nil }
 	) throws -> Int {
 		let context = persistence.newBackgroundContext()
 		return try context.performAndWait {
