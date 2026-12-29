@@ -94,6 +94,9 @@
       "id": "6B5570B130BE1819003E6A69",
       "product": "Products/MyListTests.xctest",
       "product-type": "bundle.unit-test",
+      "dependencies": [
+        "MyList",
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",

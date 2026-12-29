@@ -530,6 +530,35 @@ Przed rozpoczęciem każdego kroku spisujemy jego specyfikację w tym formacie (
 - [x] Testy przechodzą
 - [x] Synchronizacja na telefonach działa jak po kroku iC4
 
+### Krok iC5.1: Czyszczenie starej historii zmian
+
+**Cel:** plik magazynu nie rośnie bez końca przez historię zmian (śledzoną od etapu 2 na potrzeby CloudKit i odświeżania ekranów, krok iC3), a usunięta historia nie psuje wykrywania zmian z iCloud.
+
+**Faza:** logika (bez zmian w UI)
+
+**Zakres**
+- Wchodzi: `PersistenceController.purgeHistory(before:)` – usuwa transakcje starsze niż podana data, błąd trafia tylko do loggera; wywołanie przy każdym załadowaniu magazynu dla historii starszej niż `historyRetention` (90 dni); `remoteTransactions(after:)` przy błędzie odczytu historii (np. token wskazuje usuniętą historię) zgłasza zmianę i zwraca bieżący token, żeby kolejne sprawdzenia nie kończyły się tym samym błędem; testy.
+- Nie wchodzi: czyszczenie zależne od daty ostatniego wysłania danych do iCloud (zdarzenie `.export`) – 90 dni to zapas, po którym kontener w najgorszym razie synchronizuje wszystko od nowa, bez utraty danych; zapis tokenu historii między uruchomieniami.
+- Decyzja (29.12.2026): historia zmian przechowywana 90 dni.
+
+**Pliki do utworzenia / zmiany**
+- `Core/Persistence/PersistenceController.swift` – `historyRetention`, `purgeHistory(before:)`, wywołanie w `loadStores`, obsługa błędu w `remoteTransactions(after:)`.
+- `MyListTests/PersistenceControllerTests.swift` – testy.
+
+**Oczekiwane zachowanie**
+- Po uruchomieniu aplikacji w historii nie ma transakcji starszych niż 90 dni.
+- Synchronizacja i odświeżanie ekranów działają jak po kroku iC5.
+
+**Testy**
+- Transakcje sprzed podanej daty są usuwane.
+- Transakcje nowsze niż podana data zostają.
+- Token usuniętej historii: zmiana zgłoszona raz, kolejne sprawdzenie z nowym tokenem działa normalnie.
+
+**Kryteria „gotowe”**
+- [x] Projekt się buduje bez ostrzeżeń
+- [x] Testy przechodzą
+- [x] Synchronizacja na telefonach działa jak po kroku iC5
+
 ## Architektura i technologie
 
 Decyzja: SwiftUI + Core Data z NSPersistentCloudKitContainer, z bazą prywatną i współdzieloną CloudKit. Bez własnego serwera; miejsce na dane każdy opłaca w swoim iCloud.
