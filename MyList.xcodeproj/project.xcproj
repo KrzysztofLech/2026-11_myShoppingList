@@ -12,7 +12,21 @@
     ],
   },
   "files": [
-    { "kind": "folder", "path": "MyList", "target-membership": [ "MyList" ] },
+    {
+      "kind": "folder",
+      "path": "MyList",
+      "target-membership": [
+        "MyList",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "MyList",
+          "exclusions": [
+            "Info.plist",
+          ],
+        },
+      ],
+    },
     { "kind": "folder", "path": "MyListTests", "target-membership": [ "MyListTests" ] },
     {
       "kind": "group",
@@ -44,6 +58,7 @@
         "ENABLE_PREVIEWS": "YES",
         "ENABLE_USER_SELECTED_FILES": "readonly",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "MyList/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "myList",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
