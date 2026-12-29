@@ -47,6 +47,10 @@ struct ListsView: View {
 			.task {
 				await viewModel.loadLists()
 			}
+			// Zmiany z iCloud odświeżają listy na bieżąco.
+			.task {
+				await viewModel.observeRemoteChanges()
+			}
 
 			.actionAlert(
 				.newListAlertTitle,

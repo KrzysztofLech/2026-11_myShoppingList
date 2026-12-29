@@ -14,6 +14,10 @@ nonisolated final class PersistenceController: Sendable {
 
 	private let container: NSPersistentCloudKitContainer
 
+	/// Strumień kończący się po pierwszym pobraniu danych z iCloud od załadowania magazynu;
+	/// `nil` – magazyn bez synchronizacji (albo jeszcze nie załadowany).
+	private let initialImport = Mutex<AsyncStream<Void>?>(nil)
+
 	/// Identyfikator kontenera CloudKit, z którym synchronizowany jest magazyn; `nil` – bez synchronizacji.
 	var cloudKitContainerIdentifier: String? {
 		container.persistentStoreDescriptions.first?.cloudKitContainerOptions?.containerIdentifier
@@ -78,6 +82,11 @@ nonisolated final class PersistenceController: Sendable {
 			)
 		}
 
+		// Pierwszy import zaczyna się zaraz po załadowaniu magazynu, więc zdarzenia trzeba obserwować wcześniej.
+		if cloudKitContainerIdentifier != nil {
+			observeCloudKitEvents()
+		}
+
 		let loadError = Mutex<(any Error)?>(nil)
 		container.loadPersistentStores { description, error in
 			guard let error else { return }
@@ -130,6 +139,88 @@ nonisolated final class PersistenceController: Sendable {
 			}
 		}
 	#endif
+
+	// MARK: - Zdarzenia CloudKit
+
+	/// Czeka na zakończenie pierwszego pobrania danych z iCloud, najwyżej `timeout`. Zwraca `true`, gdy
+	/// pobranie się zakończyło (także z błędem) albo magazyn nie jest synchronizowany; `false` po upływie limitu.
+	func waitForInitialImport(timeout: Duration) async -> Bool {
+		guard let stream = initialImport.withLock({ $0 }) else { return true }
+
+		return await Self.waitForFirstElement(of: stream, timeout: timeout)
+	}
+
+	/// Czeka na pierwszy element albo koniec strumienia (`true`), najwyżej `timeout` (`false`).
+	static func waitForFirstElement(of stream: AsyncStream<Void>, timeout: Duration) async -> Bool {
+		await withTaskGroup(of: Bool.self) { group in
+			group.addTask {
+				for await _ in stream {
+					return true
+				}
+				return !Task.isCancelled
+			}
+			group.addTask {
+				try? await Task.sleep(for: timeout)
+				return false
+			}
+
+			let result = await group.next() ?? false
+			group.cancelAll()
+			return result
+		}
+	}
+
+	/// Obserwuje zdarzenia synchronizacji kontenera do końca działania aplikacji: zapisuje błędy w loggerze
+	/// i sygnalizuje koniec pierwszego importu. Rejestruje obserwatora tylko raz.
+	private func observeCloudKitEvents() {
+		let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+		let isAlreadyObserving = initialImport.withLock { initialImport in
+			guard initialImport == nil else { return true }
+
+			initialImport = stream
+			return false
+		}
+
+		guard !isAlreadyObserving else { return }
+
+		// Obserwator nie jest usuwany – działa tak długo jak kontener, czyli do końca działania aplikacji.
+		_ = NotificationCenter.default.addObserver(
+			forName: NSPersistentCloudKitContainer.eventChangedNotification,
+			object: container,
+			queue: nil
+		) { notification in
+			guard
+				let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+					as? NSPersistentCloudKitContainer.Event,
+				event.endDate != nil
+			else { return }
+
+			if let error = event.error {
+				AppLogger.error("Persistence: CloudKit \(Self.name(of: event.type)) failed: \(error)")
+			} else {
+				AppLogger.debug("Persistence: CloudKit \(Self.name(of: event.type)) finished")
+			}
+
+			if event.type == .import {
+				continuation.yield()
+				continuation.finish()
+			}
+		}
+	}
+
+	/// Nazwa typu zdarzenia synchronizacji do loggera.
+	private static func name(of type: NSPersistentCloudKitContainer.EventType) -> String {
+		switch type {
+		case .setup:
+			"setup"
+		case .import:
+			"import"
+		case .export:
+			"export"
+		@unknown default:
+			"event \(type.rawValue)"
+		}
+	}
 
 	// MARK: - Zaczynanie od nowa
 
@@ -184,12 +275,75 @@ nonisolated final class PersistenceController: Sendable {
 		return context
 	}
 
+	// MARK: - Zmiany spoza aplikacji
+
+	/// Strumień zdarzeń „dane zmieniły się poza aplikacją” (np. pobrane z iCloud) – zgłaszanych tylko
+	/// dla zmian innego autora niż aplikacja, więc własne zapisy nie wywołują odświeżania. Każdy strumień
+	/// ma własny token historii zmian, liczony od chwili utworzenia strumienia. Obserwacja kończy się
+	/// wraz ze strumieniem.
+	func remoteChanges() -> AsyncStream<Void> {
+		let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+		let lastToken = Mutex(container.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil))
+
+		// `nonisolated(unsafe)`, bo obserwator (`NSObjectProtocol`) nie jest `Sendable`; po utworzeniu
+		// jest już tylko przekazywany do `removeObserver`.
+		nonisolated(unsafe) let observer = NotificationCenter.default.addObserver(
+			forName: .NSPersistentStoreRemoteChange,
+			object: container.persistentStoreCoordinator,
+			queue: nil
+		) { [self] _ in
+			let hasRemoteChanges = lastToken.withLock { token in
+				let check = remoteTransactions(after: token)
+				token = check.lastToken
+				return check.hasRemoteChanges
+			}
+
+			guard hasRemoteChanges else { return }
+
+			AppLogger.info("Persistence: data changed outside the app")
+			continuation.yield()
+		}
+
+		continuation.onTermination = { _ in
+			NotificationCenter.default.removeObserver(observer)
+		}
+		return stream
+	}
+
+	/// Sprawdza historię zmian po `token`: czy jest w niej transakcja innego autora niż aplikacja, oraz token
+	/// ostatniej transakcji (od niego zaczyna się następne sprawdzenie). Przy błędzie odczytu zgłasza zmianę,
+	/// żeby ekrany na wszelki wypadek pobrały dane ponownie.
+	func remoteTransactions(
+		after token: NSPersistentHistoryToken?
+	) -> (hasRemoteChanges: Bool, lastToken: NSPersistentHistoryToken?) {
+		let context = container.newBackgroundContext()
+		return context.performAndWait {
+			let request = NSPersistentHistoryChangeRequest.fetchHistory(after: token)
+			request.resultType = .transactionsOnly
+
+			do {
+				let result = try context.execute(request) as? NSPersistentHistoryResult
+				let transactions = result?.result as? [NSPersistentHistoryTransaction] ?? []
+				let hasRemoteChanges = transactions.contains { $0.author != Self.transactionAuthor }
+				return (hasRemoteChanges, transactions.last?.token ?? token)
+			} catch {
+				AppLogger.error("Persistence: reading change history failed: \(error)")
+				return (true, token)
+			}
+		}
+	}
+
 	// MARK: - Wstawianie list
 
 	/// Wstawia listy z sublistami i pozycjami (z ich identyfikatorami i datami) i zapisuje je;
 	/// do testów i podglądów. Rzuca `PersistenceError.saveFailed`, gdy zapis się nie uda.
-	func insert(_ lists: [ShoppingList]) throws {
+	/// - Parameter transactionAuthor: autor zapisu w historii zmian; `nil` – aplikacja. Inny autor pozwala
+	///   w testach udawać zmiany pobrane z iCloud.
+	func insert(_ lists: [ShoppingList], transactionAuthor: String? = nil) throws {
 		let context = newBackgroundContext()
+		if let transactionAuthor {
+			context.transactionAuthor = transactionAuthor
+		}
 		try context.performAndWait {
 			for list in lists {
 				let entity = Self.insert(list, parent: nil, into: context)

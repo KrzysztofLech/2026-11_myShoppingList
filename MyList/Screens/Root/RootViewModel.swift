@@ -53,6 +53,11 @@ final class RootViewModel {
 		let iCloudAccountAvailable = await checkICloudAccount()
 		let dataLoaded = await loadData(isCloudSyncEnabled: iCloudAccountAvailable)
 
+		// Przy synchronizacji ekran startowy czeka (z limitem) na dane z iCloud, żeby lista nie mignęła pusta.
+		if dataLoaded, iCloudAccountAvailable {
+			await startupService.waitForInitialSync()
+		}
+
 		try? await Task.sleep(until: deadline, clock: clock)
 
 		guard dataLoaded else {
@@ -97,6 +102,9 @@ final class RootViewModel {
 			return
 		}
 
+		if iCloudAccountAvailable {
+			await startupService.waitForInitialSync()
+		}
 		showNextScreen(isICloudAccountAvailable: iCloudAccountAvailable)
 	}
 

@@ -16,6 +16,9 @@ final class ListDetailViewModel {
 	/// Czy trwa pobieranie listy z serwisu.
 	private(set) var isLoading = false
 
+	/// Czy lista została usunięta poza aplikacją (np. na innym urządzeniu) – widok wraca wtedy do ekranu list.
+	private(set) var isListDeleted = false
+
 	/// Tytuł ekranu – nazwa listy; pusty, dopóki lista nie zostanie pobrana.
 	var title: String {
 		list?.name ?? ""
@@ -134,6 +137,37 @@ final class ListDetailViewModel {
 			list = try await listsDataService.list(id: listID)
 		} catch {
 			AppLogger.error("Loading list failed: \(error)")
+		}
+	}
+
+	/// Nasłuchuje zmian danych spoza aplikacji (np. z iCloud) i po każdej ponownie pobiera listę.
+	/// Działa do anulowania zadania, w którym zostało wywołane.
+	func observeRemoteChanges() async {
+		for await _ in listsDataService.remoteChanges() {
+			await reloadListAfterRemoteChange()
+		}
+	}
+
+	/// Pobiera listę zmienioną poza aplikacją. Gdy listy już nie ma, ustawia `isListDeleted`; gdy zniknęła
+	/// wybrana sublista, wraca do pozycji listy głównej; gdy zniknęła edytowana pozycja, kończy edycję.
+	private func reloadListAfterRemoteChange() async {
+		do {
+			list = try await listsDataService.list(id: listID)
+		} catch ListsDataServiceError.listNotFound {
+			AppLogger.warning("List \(listID) was deleted outside the app")
+			isListDeleted = true
+			return
+		} catch {
+			AppLogger.error("Reloading list after remote change failed: \(error)")
+			return
+		}
+
+		if selectedSublistID != nil, selectedSublist == nil {
+			selectedSublistID = nil
+			cancelItemEditing()
+		}
+		if let editingItemID, !items.contains(where: { $0.id == editingItemID }) {
+			cancelItemEditing()
 		}
 	}
 

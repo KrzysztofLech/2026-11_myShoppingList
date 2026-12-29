@@ -15,6 +15,9 @@ struct ListsViewModelTests {
 		/// Wywoływane w trakcie pobierania list – pozwala sprawdzić stan ViewModelu w tej chwili.
 		var onLoadLists: (@MainActor @Sendable () -> Void)?
 
+		/// Zdarzenia zmian spoza aplikacji; `nil` – strumień od razu zakończony.
+		var remoteChangesStream: AsyncStream<Void>?
+
 		func mainLists() async throws -> [ShoppingList] {
 			await onLoadLists?()
 			if let error {
@@ -93,6 +96,10 @@ struct ListsViewModelTests {
 			sublistID: UUID?
 		) async throws -> [ShoppingItem] {
 			[]
+		}
+
+		func remoteChanges() -> AsyncStream<Void> {
+			remoteChangesStream ?? AsyncStream { $0.finish() }
 		}
 
 	}
@@ -199,6 +206,10 @@ struct ListsViewModelTests {
 			[]
 		}
 
+		nonisolated func remoteChanges() -> AsyncStream<Void> {
+			AsyncStream { $0.finish() }
+		}
+
 	}
 
 	/// Zapamiętuje, czy ViewModel sygnalizował pobieranie w chwili, gdy serwis pobierał listy.
@@ -212,6 +223,20 @@ struct ListsViewModelTests {
 			wasLoading = viewModel?.isLoading ?? false
 		}
 
+	}
+
+	// MARK: - Zmiany spoza aplikacji
+
+	@Test func remoteChangeReloadsLists() async {
+		let (changes, continuation) = AsyncStream.makeStream(of: Void.self)
+		let service = ListsDataServiceStub(lists: ShoppingList.samples, remoteChangesStream: changes)
+		let viewModel = ListsViewModel(listsDataService: service)
+		continuation.yield()
+		continuation.finish()
+
+		await viewModel.observeRemoteChanges()
+
+		#expect(viewModel.lists == ShoppingList.samples)
 	}
 
 	@Test func listsAreEmptyBeforeLoading() {

@@ -33,6 +33,8 @@ struct RootViewModelTests {
 			}
 		}
 
+		func waitForInitialSync() async {}
+
 	}
 
 	/// Zaślepka serwisu startu, której status konta iCloud można zmienić w trakcie testu; zapamiętuje,
@@ -48,6 +50,9 @@ struct RootViewModelTests {
 
 		/// Decyzje o synchronizacji przy kolejnych rozpoczęciach od nowa.
 		private(set) var resetSyncDecisions: [Bool] = []
+
+		/// Liczba oczekiwań na pierwsze pobranie z iCloud.
+		private(set) var initialSyncWaitCount = 0
 
 		init(
 			iCloudAccountAvailable: Bool,
@@ -83,6 +88,10 @@ struct RootViewModelTests {
 
 		func resetData(isCloudSyncEnabled: Bool) async throws {
 			resetSyncDecisions.append(isCloudSyncEnabled)
+		}
+
+		func waitForInitialSync() async {
+			initialSyncWaitCount += 1
 		}
 
 	}
@@ -317,6 +326,54 @@ struct RootViewModelTests {
 		await viewModel.confirmStartOver()
 
 		#expect(await startupService.resetSyncDecisions == [true])
+	}
+
+	// MARK: - Oczekiwanie na pierwsze pobranie z iCloud
+
+	@Test func availableICloudAccountWaitsForInitialSync() async throws {
+		let startupService = ChangingStartupServiceStub(iCloudAccountAvailable: true)
+		let viewModel = try makeViewModel(startupService)
+
+		await viewModel.start()
+
+		#expect(await startupService.initialSyncWaitCount == 1)
+		#expect(viewModel.route == .lists)
+	}
+
+	@Test func unavailableICloudAccountDoesNotWaitForInitialSync() async throws {
+		let startupService = ChangingStartupServiceStub(iCloudAccountAvailable: false)
+		let viewModel = try makeViewModel(startupService)
+
+		await viewModel.start()
+
+		#expect(await startupService.initialSyncWaitCount == 0)
+	}
+
+	@Test func failedDataLoadDoesNotWaitForInitialSync() async throws {
+		let startupService = ChangingStartupServiceStub(
+			iCloudAccountAvailable: true,
+			dataLoadError: CancellationError()
+		)
+		let viewModel = try makeViewModel(startupService)
+
+		await viewModel.start()
+
+		#expect(await startupService.initialSyncWaitCount == 0)
+	}
+
+	@Test func confirmedStartOverWithICloudWaitsForInitialSync() async throws {
+		let startupService = ChangingStartupServiceStub(
+			iCloudAccountAvailable: true,
+			dataLoadError: CancellationError()
+		)
+		let viewModel = try makeViewModel(startupService)
+		await viewModel.start()
+		viewModel.startOverTapped()
+
+		await viewModel.confirmStartOver()
+
+		#expect(await startupService.initialSyncWaitCount == 1)
+		#expect(viewModel.route == .lists)
 	}
 
 	// MARK: - Zaczynanie od nowa

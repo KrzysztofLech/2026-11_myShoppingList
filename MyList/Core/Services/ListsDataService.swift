@@ -60,6 +60,10 @@ nonisolated protocol ListsDataService: Sendable {
 	/// `beforeItemID` lub – gdy jest `nil` – na koniec, zmieniając ich `sortOrder`. Przenoszone pozycje
 	/// zachowują swoją wzajemną kolejność. Zwraca zmienione pozycje (z nowym `sortOrder` i datą zmiany).
 	func moveItems(ids: [UUID], beforeItemID: UUID?, listID: UUID, sublistID: UUID?) async throws -> [ShoppingItem]
+
+	/// Strumień zdarzeń „dane zmieniły się poza aplikacją” (np. pobrane z iCloud); po zdarzeniu ekrany
+	/// pobierają dane ponownie. Zmiany zapisane przez aplikację nie są zgłaszane.
+	func remoteChanges() -> AsyncStream<Void>
 }
 
 // MARK: - Implementacja
@@ -72,6 +76,12 @@ nonisolated final class ListsDataServiceImp: ListsDataService {
 
 	init(persistence: PersistenceController) {
 		self.persistence = persistence
+	}
+
+	// MARK: - Zmiany spoza aplikacji
+
+	func remoteChanges() -> AsyncStream<Void> {
+		persistence.remoteChanges()
 	}
 
 	// MARK: - Listy

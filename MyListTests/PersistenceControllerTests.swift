@@ -187,6 +187,69 @@ struct PersistenceControllerTests {
 		#expect(persistence.cloudKitContainerIdentifier == nil)
 	}
 
+	// MARK: - Zmiany spoza aplikacji
+
+	/// Autor zapisów pobieranych z iCloud przez `NSPersistentCloudKitContainer`.
+	private static let cloudKitImportAuthor = "NSCloudKitMirroringDelegate.import"
+
+	@Test func changesSavedByAppAreNotRemote() throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+
+		try persistence.insert(ShoppingList.samples)
+
+		#expect(persistence.remoteTransactions(after: nil).hasRemoteChanges == false)
+	}
+
+	@Test func changesSavedByOtherAuthorAreRemoteOnlyOnce() throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+		try persistence.insert([ShoppingList.samples[0]])
+		let token = persistence.remoteTransactions(after: nil).lastToken
+
+		try persistence.insert([ShoppingList.samples[1]], transactionAuthor: Self.cloudKitImportAuthor)
+
+		let check = persistence.remoteTransactions(after: token)
+		#expect(check.hasRemoteChanges)
+		#expect(persistence.remoteTransactions(after: check.lastToken).hasRemoteChanges == false)
+	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func remoteChangesStreamReportsChangeOfOtherAuthor() async throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+		var changes = persistence.remoteChanges().makeAsyncIterator()
+
+		try persistence.insert(ShoppingList.samples, transactionAuthor: Self.cloudKitImportAuthor)
+
+		#expect(await changes.next() != nil)
+	}
+
+	// MARK: - Pierwsze pobranie z iCloud
+
+	@Test func waitingForInitialImportWithoutSyncEndsAtOnce() async throws {
+		let persistence = PersistenceController(inMemory: true)
+		try persistence.loadStores()
+
+		#expect(await persistence.waitForInitialImport(timeout: .seconds(60)))
+	}
+
+	@Test func waitingEndsWhenStreamReportsEvent() async {
+		let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+		continuation.yield()
+
+		#expect(await PersistenceController.waitForFirstElement(of: stream, timeout: .seconds(60)))
+	}
+
+	@Test func waitingEndsAfterTimeoutWithoutEvent() async {
+		let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+
+		let isFinished = await PersistenceController.waitForFirstElement(of: stream, timeout: .milliseconds(50))
+
+		#expect(isFinished == false)
+		continuation.finish()
+	}
+
 	// MARK: - Pomocnicze
 
 	/// Nowy, pusty folder tymczasowy na plik magazynu.

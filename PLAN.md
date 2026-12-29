@@ -69,7 +69,7 @@ Prototyp ma trzy główne ekrany. Wygląd zostanie dopracowany w Figma; na tym e
 - **Ładowanie danych.** Równolegle ze sprawdzeniem konta ekran startowy ładuje lokalny magazyn danych (od etapu 2).
   - Gdy się nie uda: alert „Nie można wczytać list” z przyciskami „Spróbuj ponownie” i „Zacznij od nowa”; alert iCloud nie jest wtedy pokazywany.
   - „Zacznij od nowa” wymaga potwierdzenia. Uszkodzony magazyn nie jest kasowany, tylko odsuwany jako kopia zapasowa, a aplikacja startuje bez list.
-- Do ustalenia: co zrobić, gdy synchronizacja się przedłuża albo nie ma internetu (aplikacja ma działać offline, więc ekran nie może blokować bez końca).
+- Gdy synchronizacja się przedłuża albo nie ma internetu, ekran startowy czeka na pierwsze pobranie z iCloud najwyżej 3 s (ustalone 29.12.2026); późniejsze zmiany odświeżają ekrany na bieżąco.
 
 ### 2. Ekran z listami
 
@@ -433,7 +433,72 @@ Przed rozpoczęciem każdego kroku spisujemy jego specyfikację w tym formacie (
 - [x] Projekt się buduje bez ostrzeżeń
 - [x] Testy przechodzą
 - [x] Bez konta iCloud aplikacja działa lokalnie (logi `no sync`)
-- [ ] Synchronizacja między telefonami działa jak po kroku iC1
+- [x] Synchronizacja między telefonami działa jak po kroku iC1
+
+### Krok iC3: Odświeżanie ekranów po zmianach z iCloud
+
+**Cel:** zmiany zrobione na drugim telefonie pojawiają się na otwartym ekranie bez ponownego uruchamiania aplikacji.
+
+**Faza:** logika (bez nowych elementów UI)
+
+**Zakres**
+- Wchodzi: `PersistenceController` obserwuje `NSPersistentStoreRemoteChange` i sprawdza historię zmian od ostatniego tokenu (token w pamięci, osobny dla każdego obserwatora); zdarzenie „dane zmieniły się poza aplikacją” tylko dla transakcji innego autora niż `"app"`; `ListsDataService.remoteChanges()` jako `AsyncStream<Void>`; ekran list i ekran detali nasłuchują zdarzeń i ponownie pobierają dane; w detalach: lista usunięta na innym urządzeniu → powrót do ekranu list, usunięta wybrana sublista → pozycje listy głównej, usunięta edytowana pozycja → koniec edycji; testy.
+- Nie wchodzi: zapis tokenu historii między uruchomieniami (ekrany i tak pobierają dane przy starcie); czyszczenie starej historii zmian; czekanie na synchronizację na ekranie startowym (krok iC4); usuwanie duplikatów (krok iC5).
+
+**Pliki do utworzenia / zmiany**
+- `Core/Persistence/PersistenceController.swift` – `remoteChanges()`, sprawdzanie historii zmian, autor transakcji w `insert` (do testów).
+- `Core/Services/ListsDataService.swift` – `remoteChanges()`.
+- `Screens/Lists/ListsViewModel.swift`, `Screens/Lists/ListsView.swift` – nasłuchiwanie zmian.
+- `Screens/ListDetail/ListDetailViewModel.swift`, `Screens/ListDetail/ListDetailView.swift` – nasłuchiwanie zmian, powrót po usunięciu listy.
+- `MyListTests/…` – testy i zaślepki serwisu.
+
+**Oczekiwane zachowanie**
+- Lista dodana, zmieniona lub usunięta na iPhonie A pojawia się (znika) na otwartym ekranie list iPhone'a B po kilku–kilkunastu sekundach.
+- Pozycja dodana lub odhaczona na A zmienia się na otwartym ekranie detali tej listy na B.
+- Własne zmiany nie powodują dodatkowego odświeżania.
+
+**Testy**
+- `PersistenceController`: zmiany autora `"app"` nie są zdalne, zmiany innego autora są; strumień zgłasza zmianę zapisaną przez inny kontroler tego samego magazynu.
+- `ListsViewModel`: zdarzenie zmiany → ponowne pobranie list.
+- `ListDetailViewModel`: zdarzenie zmiany → ponowne pobranie listy; usunięta lista → sygnał powrotu; usunięta wybrana sublista → brak wyboru.
+
+**Kryteria „gotowe”**
+- [x] Projekt się buduje bez ostrzeżeń
+- [x] Testy przechodzą
+- [x] Zmiany z iPhone 11 (KL) widoczne na otwartym ekranie iPhone (KL) i odwrotnie
+
+### Krok iC4: Ekran startowy czeka na pierwsze pobranie z iCloud
+
+**Cel:** na nowym urządzeniu (albo po dłuższej przerwie) ekran list od razu pokazuje dane z iCloud, zamiast przez chwilę pustej listy.
+
+**Faza:** logika (bez nowych elementów UI)
+
+**Zakres**
+- Wchodzi: `PersistenceController` przy synchronizacji obserwuje zdarzenia `NSPersistentCloudKitContainer.eventChangedNotification` od chwili ładowania magazynu: koniec pierwszego importu i błędy zdarzeń (do loggera); oczekiwanie na pierwszy import z limitem czasu; `StartupService.waitForInitialSync()` z limitem 3 s; ekran startowy czeka po załadowaniu danych przy dostępnym koncie, także po „Zacznij od nowa”; minimalny czas ekranu startowego (1 s) liczy się łącznie z oczekiwaniem; testy.
+- Decyzja (29.12.2026): limit oczekiwania 3 s; po nim aplikacja pokazuje dane lokalne, a dalsze zmiany odświeżają ekrany (krok iC3).
+- Nie wchodzi: wskaźnik postępu synchronizacji w UI; ponawianie przy błędach CloudKit (robi to sam kontener); usuwanie duplikatów (krok iC5).
+
+**Pliki do utworzenia / zmiany**
+- `Core/Persistence/PersistenceController.swift` – obserwacja zdarzeń CloudKit, `waitForInitialImport(timeout:)`.
+- `Core/Services/StartupService.swift` – `waitForInitialSync()`.
+- `Screens/Root/RootViewModel.swift` – oczekiwanie na synchronizację w `start()` i `confirmStartOver()`.
+- `MyListTests/PersistenceControllerTests.swift`, `MyListTests/StartupServiceImpTests.swift`, `MyListTests/RootViewModelTests.swift` – testy.
+
+**Oczekiwane zachowanie**
+- Z kontem iCloud: ekran startowy znika po zakończeniu pierwszego pobrania (zwykle 1–3 s), najpóźniej po 3 s.
+- Bez internetu: ekran startowy znika po 3 s, listy z danych lokalnych.
+- Bez konta iCloud: bez oczekiwania (jak dotąd).
+
+**Testy**
+- `PersistenceController`: oczekiwanie kończy się po zdarzeniu albo po limicie czasu; bez synchronizacji kończy się od razu.
+- `StartupServiceImp`: oczekiwanie z limitem 3 s.
+- `RootViewModel`: oczekiwanie tylko przy dostępnym koncie i załadowanych danych; także po „Zacznij od nowa”.
+
+**Kryteria „gotowe”**
+- [x] Projekt się buduje bez ostrzeżeń
+- [x] Testy przechodzą
+- [ ] Na telefonie z usuniętą i ponownie zainstalowaną aplikacją listy z iCloud widać od razu po ekranie startowym
+- [ ] W trybie samolotowym ekran startowy znika po około 3 s
 
 ## Architektura i technologie
 
@@ -492,7 +557,7 @@ Lista otwierana automatycznie to ustawienie użytkownika, nie dane listy (patrz 
 - [x] **Powiadomienia?** W v1 brak; w etapie współdzielenia powiadomienia o zmianach.
 - [x] **Testy?** Swift Testing od etapu 1, testy UI po projekcie w Figma.
 - [x] **Tryb ciemny i dostępność?** Po projekcie w Figma.
-- [ ] Ekran startowy: co zrobić, gdy synchronizacja się przedłuża albo nie ma internetu (maksymalny czas oczekiwania)?
+- [x] **Ekran startowy przy przedłużającej się synchronizacji?** Czeka na pierwsze pobranie z iCloud najwyżej 3 s, potem pokazuje dane lokalne (29.12.2026).
 - [ ] Czy użytkownik, który pominął iCloud, ma dostać przypomnienie później (np. baner na ekranie list)?
 - [ ] Czy udostępniona lista innej osoby może być listą otwieraną automatycznie?
 - [ ] Gdzie w interfejsie wybiera się poziom uprawnień przy udostępnianiu?

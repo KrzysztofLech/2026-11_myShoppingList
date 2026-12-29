@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import MyList
@@ -17,12 +18,21 @@ struct ListDetailViewModelTests {
 		/// Wywoływane w trakcie pobierania listy – pozwala sprawdzić stan ViewModelu w tej chwili.
 		var onLoadList: (@MainActor @Sendable () -> Void)?
 
+		/// Wynik pobrania listy po zmianie spoza aplikacji; gdy ustawiony, zastępuje `storedList`.
+		var remoteList: RemoteListState?
+
+		/// Zdarzenia zmian spoza aplikacji; `nil` – strumień od razu zakończony.
+		var remoteChangesStream: AsyncStream<Void>?
+
 		func mainLists() async throws -> [ShoppingList] {
 			[]
 		}
 
 		func list(id: UUID) async throws -> ShoppingList {
 			await onLoadList?()
+			if let result = remoteList?.result {
+				return try result.get()
+			}
 			return storedList
 		}
 
@@ -104,6 +114,26 @@ struct ListDetailViewModelTests {
 			return []
 		}
 
+		func remoteChanges() -> AsyncStream<Void> {
+			remoteChangesStream ?? AsyncStream { $0.finish() }
+		}
+
+	}
+
+	/// Lista „zmieniona poza aplikacją” – współdzielona przez kopie zaślepki, żeby test mógł ją ustawić
+	/// po pierwszym pobraniu listy.
+	private final class RemoteListState: Sendable {
+
+		private let state = Mutex<Result<ShoppingList, ListsDataServiceError>?>(nil)
+
+		var result: Result<ShoppingList, ListsDataServiceError>? {
+			state.withLock { $0 }
+		}
+
+		func set(_ result: Result<ShoppingList, ListsDataServiceError>) {
+			state.withLock { $0 = result }
+		}
+
 	}
 
 	/// Zapamiętuje, czy ViewModel sygnalizował pobieranie w chwili, gdy serwis pobierał listę.
@@ -126,6 +156,14 @@ struct ListDetailViewModelTests {
 		let viewModel = ListDetailViewModel(listID: list.id, listsDataService: service)
 		await viewModel.loadList()
 		return viewModel
+	}
+
+	/// Strumień z jednym zdarzeniem zmiany spoza aplikacji, po którym się kończy.
+	private func singleRemoteChange() -> AsyncStream<Void> {
+		let (changes, continuation) = AsyncStream.makeStream(of: Void.self)
+		continuation.yield()
+		continuation.finish()
+		return changes
 	}
 
 	// MARK: - Pobieranie listy
@@ -991,6 +1029,67 @@ struct ListDetailViewModelTests {
 
 		#expect(viewModel.uncheckedItemsCount == uncheckedCount - 1)
 		#expect(viewModel.totalItemsCount == totalCount)
+	}
+
+
+	// MARK: - Zmiany spoza aplikacji
+
+	@Test func remoteChangeReloadsList() async {
+		let remoteList = RemoteListState()
+		let service = ListsDataServiceStub(remoteList: remoteList, remoteChangesStream: singleRemoteChange())
+		let viewModel = await makeViewModel(service: service)
+		var changedList = list
+		changedList.name = "Zmieniona"
+		remoteList.set(.success(changedList))
+
+		await viewModel.observeRemoteChanges()
+
+		#expect(viewModel.title == "Zmieniona")
+		#expect(!viewModel.isListDeleted)
+	}
+
+	@Test func listDeletedOutsideAppSetsIsListDeleted() async {
+		let remoteList = RemoteListState()
+		let service = ListsDataServiceStub(remoteList: remoteList, remoteChangesStream: singleRemoteChange())
+		let viewModel = await makeViewModel(service: service)
+		remoteList.set(.failure(.listNotFound(id: list.id)))
+
+		await viewModel.observeRemoteChanges()
+
+		#expect(viewModel.isListDeleted)
+		#expect(viewModel.list == list)
+	}
+
+	@Test func selectedSublistDeletedOutsideAppShowsMainListItems() async throws {
+		let remoteList = RemoteListState()
+		let service = ListsDataServiceStub(remoteList: remoteList, remoteChangesStream: singleRemoteChange())
+		let viewModel = await makeViewModel(service: service)
+		let sublist = try #require(list.sublists.first)
+		viewModel.sublistTapped(sublist)
+		var changedList = list
+		changedList.sublists.removeAll { $0.id == sublist.id }
+		remoteList.set(.success(changedList))
+
+		await viewModel.observeRemoteChanges()
+
+		#expect(!viewModel.isSublistSelected)
+		#expect(viewModel.items == list.items.sortedForDisplay())
+	}
+
+	@Test func editedItemDeletedOutsideAppEndsEditing() async throws {
+		let remoteList = RemoteListState()
+		let service = ListsDataServiceStub(remoteList: remoteList, remoteChangesStream: singleRemoteChange())
+		let viewModel = await makeViewModel(service: service)
+		let item = try #require(viewModel.items.first)
+		viewModel.itemDoubleTapped(item)
+		var changedList = list
+		changedList.items.removeAll { $0.id == item.id }
+		remoteList.set(.success(changedList))
+
+		await viewModel.observeRemoteChanges()
+
+		#expect(!viewModel.isEditingItem)
+		#expect(viewModel.newItemName.isEmpty)
 	}
 
 }

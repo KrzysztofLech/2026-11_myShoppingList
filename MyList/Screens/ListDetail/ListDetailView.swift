@@ -6,6 +6,7 @@ struct ListDetailView: View {
 
 	@State private var viewModel: ListDetailViewModel
 	@FocusState private var isNewItemFieldFocused: Bool
+	@Environment(\.dismiss) private var dismiss
 
 	/// Czy klawiatura jest wysunięta – wtedy edytowaną pozycję można przewinąć nad nią od razu.
 	@State private var isKeyboardVisible = false
@@ -22,6 +23,15 @@ struct ListDetailView: View {
 			.navigationBarTitleDisplayMode(.inline)
 			.task {
 				await viewModel.loadList()
+			}
+			// Zmiany z iCloud odświeżają listę na bieżąco; lista usunięta na innym urządzeniu zamyka ekran.
+			.task {
+				await viewModel.observeRemoteChanges()
+			}
+			.onChange(of: viewModel.isListDeleted) { _, isListDeleted in
+				if isListDeleted {
+					dismiss()
+				}
 			}
 			.toolbar {
 				sublistToolbarItems

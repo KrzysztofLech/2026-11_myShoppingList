@@ -96,6 +96,24 @@ struct StartupServiceImpTests {
 		}
 	}
 
+	// MARK: - Pierwsze pobranie z iCloud
+
+	@Test func waitForInitialSyncWaitsWithThreeSecondLimit() async {
+		let timeouts = Mutex<[Duration]>([])
+		let service = StartupServiceImp(
+			loadStores: { _ in },
+			accountStatus: { .available },
+			waitForInitialImport: { timeout in
+				timeouts.withLock { $0.append(timeout) }
+				return false
+			}
+		)
+
+		await service.waitForInitialSync()
+
+		#expect(timeouts.withLock { $0 } == [.seconds(3)])
+	}
+
 	// MARK: - Pomocnicze
 
 	/// Serwis startu na nowym magazynie w pamięci z podanym statusem konta iCloud.

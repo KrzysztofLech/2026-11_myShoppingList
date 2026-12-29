@@ -58,6 +58,14 @@ final class ListsViewModel {
 		}
 	}
 
+	/// Nasłuchuje zmian danych spoza aplikacji (np. z iCloud) i po każdej ponownie pobiera listy.
+	/// Działa do anulowania zadania, w którym zostało wywołane.
+	func observeRemoteChanges() async {
+		for await _ in listsDataService.remoteChanges() {
+			await loadLists()
+		}
+	}
+
 	// MARK: - Zmiana nazwy listy
 
 	/// Użytkownik wybrał 'Zmień nazwę' w wierszu listy: zapamiętuje listę i pokazuje popup z jej aktualną nazwą.
