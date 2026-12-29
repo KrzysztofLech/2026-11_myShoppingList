@@ -1,5 +1,6 @@
 import CloudKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import MyList
@@ -34,17 +35,44 @@ struct StartupServiceImpTests {
 	@Test func loadDataWithInMemoryStoreSucceeds() async throws {
 		let service = makeService(accountStatus: { .available })
 
-		try await service.loadData()
+		try await service.loadData(isCloudSyncEnabled: false)
+	}
+
+	@Test(arguments: [true, false])
+	func loadDataPassesSyncDecisionToStore(isCloudSyncEnabled: Bool) async throws {
+		let decisions = Mutex<[Bool]>([])
+		let service = StartupServiceImp(
+			loadStores: { isEnabled in decisions.withLock { $0.append(isEnabled) } },
+			accountStatus: { .available }
+		)
+
+		try await service.loadData(isCloudSyncEnabled: isCloudSyncEnabled)
+
+		#expect(decisions.withLock { $0 } == [isCloudSyncEnabled])
+	}
+
+	@Test(arguments: [true, false])
+	func resetDataPassesSyncDecisionToStore(isCloudSyncEnabled: Bool) async throws {
+		let decisions = Mutex<[Bool]>([])
+		let service = StartupServiceImp(
+			loadStores: { _ in },
+			resetStores: { isEnabled in decisions.withLock { $0.append(isEnabled) } },
+			accountStatus: { .available }
+		)
+
+		try await service.resetData(isCloudSyncEnabled: isCloudSyncEnabled)
+
+		#expect(decisions.withLock { $0 } == [isCloudSyncEnabled])
 	}
 
 	@Test func failedStoreLoadThrowsDataLoadFailed() async {
 		let service = StartupServiceImp(
-			loadStores: { throw CocoaError(.fileReadCorruptFile) },
+			loadStores: { _ in throw CocoaError(.fileReadCorruptFile) },
 			accountStatus: { .available }
 		)
 
 		await #expect {
-			try await service.loadData()
+			try await service.loadData(isCloudSyncEnabled: false)
 		} throws: { error in
 			guard case StartupServiceError.dataLoadFailed = error else { return false }
 
@@ -54,13 +82,13 @@ struct StartupServiceImpTests {
 
 	@Test func failedStoreResetThrowsDataResetFailed() async {
 		let service = StartupServiceImp(
-			loadStores: {},
-			resetStores: { throw CocoaError(.fileWriteNoPermission) },
+			loadStores: { _ in },
+			resetStores: { _ in throw CocoaError(.fileWriteNoPermission) },
 			accountStatus: { .available }
 		)
 
 		await #expect {
-			try await service.resetData()
+			try await service.resetData(isCloudSyncEnabled: false)
 		} throws: { error in
 			guard case StartupServiceError.dataResetFailed = error else { return false }
 

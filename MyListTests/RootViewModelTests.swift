@@ -21,13 +21,13 @@ struct RootViewModelTests {
 			return iCloudAccountAvailable
 		}
 
-		func loadData() async throws {
+		func loadData(isCloudSyncEnabled: Bool) async throws {
 			if let dataLoadError {
 				throw dataLoadError
 			}
 		}
 
-		func resetData() async throws {
+		func resetData(isCloudSyncEnabled: Bool) async throws {
 			if let dataResetError {
 				throw dataResetError
 			}
@@ -35,14 +35,27 @@ struct RootViewModelTests {
 
 	}
 
-	/// Zaślepka serwisu startu, której status konta iCloud można zmienić w trakcie testu.
+	/// Zaślepka serwisu startu, której status konta iCloud można zmienić w trakcie testu; zapamiętuje,
+	/// czy dane ładowano i odsuwano z synchronizacją iCloud.
 	private actor ChangingStartupServiceStub: StartupService {
 
 		private var iCloudAccountAvailable: Bool
+		private var accountCheckError: (any Error)?
 		private var dataLoadError: (any Error)?
 
-		init(iCloudAccountAvailable: Bool, dataLoadError: (any Error)? = nil) {
+		/// Decyzje o synchronizacji przy kolejnych ładowaniach danych.
+		private(set) var loadSyncDecisions: [Bool] = []
+
+		/// Decyzje o synchronizacji przy kolejnych rozpoczęciach od nowa.
+		private(set) var resetSyncDecisions: [Bool] = []
+
+		init(
+			iCloudAccountAvailable: Bool,
+			accountCheckError: (any Error)? = nil,
+			dataLoadError: (any Error)? = nil
+		) {
 			self.iCloudAccountAvailable = iCloudAccountAvailable
+			self.accountCheckError = accountCheckError
 			self.dataLoadError = dataLoadError
 		}
 
@@ -55,16 +68,22 @@ struct RootViewModelTests {
 		}
 
 		func isICloudAccountAvailable() async throws -> Bool {
-			iCloudAccountAvailable
+			if let accountCheckError {
+				throw accountCheckError
+			}
+			return iCloudAccountAvailable
 		}
 
-		func loadData() async throws {
+		func loadData(isCloudSyncEnabled: Bool) async throws {
+			loadSyncDecisions.append(isCloudSyncEnabled)
 			if let dataLoadError {
 				throw dataLoadError
 			}
 		}
 
-		func resetData() async throws {}
+		func resetData(isCloudSyncEnabled: Bool) async throws {
+			resetSyncDecisions.append(isCloudSyncEnabled)
+		}
 
 	}
 
@@ -251,6 +270,53 @@ struct RootViewModelTests {
 
 		#expect(viewModel.route == .splash)
 		#expect(viewModel.isDataLoadAlertPresented)
+	}
+
+	// MARK: - Synchronizacja iCloud
+
+	@Test func availableICloudAccountLoadsDataWithSync() async throws {
+		let startupService = ChangingStartupServiceStub(iCloudAccountAvailable: true)
+		let viewModel = try makeViewModel(startupService)
+
+		await viewModel.start()
+
+		#expect(await startupService.loadSyncDecisions == [true])
+	}
+
+	@Test func unavailableICloudAccountLoadsDataWithoutSync() async throws {
+		let startupService = ChangingStartupServiceStub(iCloudAccountAvailable: false)
+		let viewModel = try makeViewModel(startupService)
+
+		await viewModel.start()
+
+		#expect(await startupService.loadSyncDecisions == [false])
+	}
+
+	@Test func failedICloudAccountCheckLoadsDataWithoutSync() async throws {
+		let startupService = ChangingStartupServiceStub(
+			iCloudAccountAvailable: true,
+			accountCheckError: CancellationError()
+		)
+		let viewModel = try makeViewModel(startupService)
+
+		await viewModel.start()
+
+		#expect(await startupService.loadSyncDecisions == [false])
+	}
+
+	@Test func confirmedStartOverResetsDataWithSyncDecidedByAccount() async throws {
+		let startupService = ChangingStartupServiceStub(
+			iCloudAccountAvailable: false,
+			dataLoadError: CancellationError()
+		)
+		let viewModel = try makeViewModel(startupService)
+		await viewModel.start()
+		viewModel.startOverTapped()
+
+		await startupService.setICloudAccountAvailable(true)
+		await viewModel.confirmStartOver()
+
+		#expect(await startupService.resetSyncDecisions == [true])
 	}
 
 	// MARK: - Zaczynanie od nowa

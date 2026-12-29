@@ -91,7 +91,7 @@ struct RootView: View {
 #Preview("iCloud available") {
 	RootView(
 		viewModel: RootViewModel(
-			startupService: StartupServiceImp(loadStores: {}, accountStatus: { .available }),
+			startupService: StartupServiceImp(loadStores: { _ in }, accountStatus: { .available }),
 			listsDataService: ListsDataServiceImp.preview
 		)
 	)
@@ -100,7 +100,7 @@ struct RootView: View {
 #Preview("iCloud unavailable") {
 	RootView(
 		viewModel: RootViewModel(
-			startupService: StartupServiceImp(loadStores: {}, accountStatus: { .noAccount }),
+			startupService: StartupServiceImp(loadStores: { _ in }, accountStatus: { .noAccount }),
 			listsDataService: ListsDataServiceImp.preview
 		)
 	)
@@ -111,7 +111,7 @@ struct RootView: View {
 		viewModel: RootViewModel(
 			// Ładowanie zawsze się nie udaje; „Zacznij od nowa” prowadzi do pustego ekranu list.
 			startupService: StartupServiceImp(
-				loadStores: { throw PersistenceError.storeLoadFailed(CocoaError(.fileReadCorruptFile)) },
+				loadStores: { _ in throw PersistenceError.storeLoadFailed(CocoaError(.fileReadCorruptFile)) },
 				accountStatus: { .available }
 			),
 			listsDataService: ListsDataServiceImp.preview(lists: [])

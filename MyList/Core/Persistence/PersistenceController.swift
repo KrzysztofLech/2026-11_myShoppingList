@@ -1,23 +1,32 @@
 import CoreData
 import Synchronization
 
-/// Stos Core Data aplikacji: kontener z magazynem list, sublist i pozycji (na dysku albo w pamięci).
-/// Kontener jest gotowy na CloudKit, ale synchronizacja pozostaje wyłączona do etapu iCloud.
+/// Stos Core Data aplikacji: kontener z magazynem list, sublist i pozycji (na dysku albo w pamięci),
+/// opcjonalnie synchronizowany z prywatną bazą CloudKit.
 
 nonisolated final class PersistenceController: Sendable {
 
 	/// Autor zmian zapisywany w historii zmian; pozwoli odróżnić zmiany aplikacji od zmian z iCloud.
 	private static let transactionAuthor = "app"
 
+	/// Argument uruchomienia (tylko DEBUG), który po załadowaniu magazynu tworzy schemat w CloudKit Development.
+	private static let initializeCloudKitSchemaArgument = "-initializeCloudKitSchema"
+
 	private let container: NSPersistentCloudKitContainer
 
-	/// - Parameter inMemory: `true` – magazyn tylko w pamięci (testy, podglądy), dane znikają po zamknięciu;
-	///   `false` – plik w domyślnym folderze aplikacji (Application Support).
+	/// Identyfikator kontenera CloudKit, z którym synchronizowany jest magazyn; `nil` – bez synchronizacji.
+	var cloudKitContainerIdentifier: String? {
+		container.persistentStoreDescriptions.first?.cloudKitContainerOptions?.containerIdentifier
+	}
+
+	/// - Parameter inMemory: `true` – magazyn tylko w pamięci (testy, podglądy), dane znikają po zamknięciu
+	///   i nigdy nie są synchronizowane; `false` – plik w domyślnym folderze aplikacji (Application Support).
 	convenience init(inMemory: Bool = false) {
 		self.init(storeURL: inMemory ? Self.inMemoryURL : nil)
 	}
 
 	/// - Parameter storeURL: plik magazynu; `nil` – domyślny plik w folderze aplikacji.
+	///   O synchronizacji z iCloud decyduje `loadStores(isCloudSyncEnabled:)`.
 	init(storeURL: URL?) {
 		container = NSPersistentCloudKitContainer(name: "MyList", managedObjectModel: Self.model)
 
@@ -29,7 +38,7 @@ nonisolated final class PersistenceController: Sendable {
 		if let storeURL {
 			description.url = storeURL
 		}
-		description.cloudKitContainerOptions = nil	// Synchronizacja wyłączona do etapu iCloud.
+		description.cloudKitContainerOptions = nil
 		description.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
 		description.setOption(true as NSNumber, forKey: NSPersistentStoreRemoteChangeNotificationPostOptionKey)
 	}
@@ -57,8 +66,17 @@ nonisolated final class PersistenceController: Sendable {
 
 	/// Synchronicznie ładuje magazyn danych; rzuca `PersistenceError.storeLoadFailed`, gdy się nie uda.
 	/// Gdy magazyn jest już załadowany, nic nie robi.
-	func loadStores() throws {
+	/// - Parameter isCloudSyncEnabled: `true` – magazyn na dysku synchronizowany z prywatną bazą CloudKit.
+	///   Opcje CloudKit trzeba ustawić przed załadowaniem, więc decyzja obowiązuje do końca działania aplikacji.
+	func loadStores(isCloudSyncEnabled: Bool = false) throws {
 		guard container.persistentStoreCoordinator.persistentStores.isEmpty else { return }
+
+		if let description = container.persistentStoreDescriptions.first {
+			description.cloudKitContainerOptions = Self.cloudKitOptions(
+				isCloudSyncEnabled: isCloudSyncEnabled,
+				storeURL: description.url
+			)
+		}
 
 		let loadError = Mutex<(any Error)?>(nil)
 		container.loadPersistentStores { description, error in
@@ -72,16 +90,55 @@ nonisolated final class PersistenceController: Sendable {
 			throw PersistenceError.storeLoadFailed(error)
 		}
 
-		container.viewContext.automaticallyMergesChangesFromParent = true
-		AppLogger.success("Persistence: store loaded")
+		// Kontekst główny scala zmiany z kontekstów w tle i z iCloud; przy konflikcie wygrywają jego zmiany.
+		let viewContext = container.viewContext
+		viewContext.automaticallyMergesChangesFromParent = true
+		viewContext.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
+		viewContext.transactionAuthor = Self.transactionAuthor
+
+		let syncState = cloudKitContainerIdentifier.map { "sync with \($0)" } ?? "no sync"
+		AppLogger.success("Persistence: store loaded (\(syncState))")
+
+		#if DEBUG
+			if ProcessInfo.processInfo.arguments.contains(Self.initializeCloudKitSchemaArgument) {
+				initializeCloudKitSchema()
+			}
+		#endif
 	}
+
+	/// Opcje CloudKit dla magazynu w `storeURL`; `nil` – bez synchronizacji (wyłączona albo magazyn w pamięci).
+	static func cloudKitOptions(isCloudSyncEnabled: Bool, storeURL: URL?) -> NSPersistentCloudKitContainerOptions? {
+		guard isCloudSyncEnabled, storeURL != inMemoryURL else { return nil }
+
+		return NSPersistentCloudKitContainerOptions(containerIdentifier: CloudKitConfiguration.containerIdentifier)
+	}
+
+	#if DEBUG
+		/// Tworzy albo aktualizuje typy rekordów w środowisku Development CloudKit na podstawie modelu danych.
+		/// Uruchamiane jednorazowo argumentem `-initializeCloudKitSchema`, np. po zmianie modelu.
+		private func initializeCloudKitSchema() {
+			guard cloudKitContainerIdentifier != nil else {
+				AppLogger.warning("Persistence: CloudKit schema not initialized, sync is disabled")
+				return
+			}
+
+			do {
+				try container.initializeCloudKitSchema()
+				AppLogger.success("Persistence: CloudKit schema initialized")
+			} catch {
+				AppLogger.error("Persistence: initializing CloudKit schema failed: \(error)")
+			}
+		}
+	#endif
 
 	// MARK: - Zaczynanie od nowa
 
 	/// Odsuwa plik magazynu (np. uszkodzony) jako kopię zapasową i ładuje nowy, pusty magazyn.
 	/// Kopia trafia obok oryginału z dopiskiem `-damaged-<czas>`, żeby dało się ją kiedyś odzyskać.
 	/// Rzuca `PersistenceError.storeResetFailed`, gdy nie da się przenieść pliku, albo `storeLoadFailed`.
-	func resetStores() throws {
+	/// - Parameter isCloudSyncEnabled: jak w `loadStores(isCloudSyncEnabled:)`; przy synchronizacji nowy magazyn
+	///   pobiera dane z iCloud.
+	func resetStores(isCloudSyncEnabled: Bool = false) throws {
 		guard container.persistentStoreCoordinator.persistentStores.isEmpty else {
 			AppLogger.warning("Persistence: reset skipped, store is already loaded")
 			return
@@ -91,7 +148,7 @@ nonisolated final class PersistenceController: Sendable {
 			try moveAside(storeURL)
 		}
 
-		try loadStores()
+		try loadStores(isCloudSyncEnabled: isCloudSyncEnabled)
 		AppLogger.success("Persistence: started over with an empty store")
 	}
 

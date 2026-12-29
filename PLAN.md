@@ -359,6 +359,82 @@ Przed rozpoczęciem każdego kroku spisujemy jego specyfikację w tym formacie (
 - [ ] Dane zostają po ponownym uruchomieniu aplikacji
 - [ ] Alert błędu i „Zacznij od nowa” działają na symulatorze (podgląd „Data load failed”)
 
+### Krok iC0: Konfiguracja iCloud w Xcode i portalu (ręcznie)
+
+**Cel:** aplikacja ma uprawnienia do kontenera CloudKit i może dostawać ciche powiadomienia o zmianach.
+
+**Zakres**
+- Wchodzi: capability iCloud (CloudKit, kontener `iCloud.pl.24abc.MyShoppingList`); Background Modes → Remote notifications; usunięcie zbędnego klucza `com.apple.developer.aps-environment` z entitlements (na iOS wystarcza `aps-environment`).
+
+**Kryteria „gotowe”**
+- [x] Kontener widoczny w CloudKit Console (pusty)
+- [x] `UIBackgroundModes` zawiera `remote-notification`
+- [x] Projekt się buduje
+
+### Krok iC1: Włączenie synchronizacji w `PersistenceController`
+
+**Cel:** dane zapisane na jednym telefonie trafiają do prywatnej bazy CloudKit i są pobierane na drugi telefon tego samego konta.
+
+**Faza:** logika (krok nie zmienia UI)
+
+**Zakres**
+- Wchodzi: parametr `isCloudSyncEnabled` w `PersistenceController` (ustawia `NSPersistentCloudKitContainerOptions` z identyfikatorem kontenera albo zostawia `nil`); identyfikator kontenera w jednej stałej, używanej też przez `StartupServiceImp` zamiast `CKContainer.default()`; autor transakcji i polityka scalania także dla `viewContext`; w DEBUG jednorazowe `initializeCloudKitSchema()` uruchamiane argumentem `-initializeCloudKitSchema`; `MyApp` tworzy magazyn z synchronizacją; testy, podglądy i magazyn w pamięci bez synchronizacji.
+- Nie wchodzi: wybór synchronizacji zależny od konta iCloud i „Kontynuuj bez synchronizacji” (krok iC2 – do tego czasu bez konta synchronizacja po cichu nie działa); odświeżanie ekranów po zmianach z innego urządzenia (krok iC3 – zmiany widać po ponownym uruchomieniu aplikacji); czekanie na synchronizację na ekranie startowym (krok iC4); usuwanie duplikatów (krok iC5).
+
+**Pliki do utworzenia / zmiany**
+- `Core/Persistence/CloudKitConfiguration.swift` – identyfikator kontenera CloudKit.
+- `Core/Persistence/PersistenceController.swift` – `isCloudSyncEnabled`, opcje CloudKit, ustawienia `viewContext`, `initializeCloudKitSchema()` w DEBUG.
+- `Core/Services/StartupService.swift` – status konta z kontenera o identyfikatorze ze stałej.
+- `MyApp.swift` – magazyn z synchronizacją, inicjalizacja schematu przy argumencie uruchomienia.
+- `MyListTests/PersistenceControllerTests.swift` – testy.
+
+**Oczekiwane zachowanie**
+- Lista utworzona na iPhonie A pojawia się na iPhonie B po ponownym uruchomieniu aplikacji na B.
+- W CloudKit Console (Development, baza prywatna) są typy rekordów `CD_ShoppingListEntity` i `CD_ShoppingItemEntity`.
+
+**Testy**
+- `PersistenceController`: bez synchronizacji opis magazynu nie ma opcji CloudKit; z synchronizacją ma opcje z identyfikatorem kontenera; magazyn w pamięci zawsze bez synchronizacji.
+
+**Kryteria „gotowe”**
+- [x] Projekt się buduje bez ostrzeżeń
+- [x] Testy przechodzą
+- [x] Typy rekordów widoczne w CloudKit Console
+- [x] Lista z iPhone 11 (KL) widoczna na iPhone (KL) po ponownym uruchomieniu
+
+### Krok iC2: Synchronizacja zależna od konta iCloud
+
+**Cel:** magazyn jest synchronizowany tylko wtedy, gdy konto iCloud jest dostępne; bez konta dane zostają na urządzeniu.
+
+**Faza:** logika (krok nie zmienia UI)
+
+**Zakres**
+- Wchodzi: o synchronizacji decyduje status konta w chwili ładowania magazynu (opcje CloudKit trzeba ustawić przed `loadPersistentStores`), więc ekran startowy najpierw sprawdza konto, a potem ładuje magazyn z synchronizacją albo bez; tak samo „Zacznij od nowa”; błąd sprawdzenia konta = start bez synchronizacji; `PersistenceController` przyjmuje decyzję o synchronizacji przy ładowaniu, a nie w `init`; testy.
+- Decyzja (29.12.2026): gdy użytkownik zaloguje się do iCloud w trakcie sesji (po „Kontynuuj bez synchronizacji” albo po powrocie z Ustawień), synchronizacja rusza przy następnym uruchomieniu aplikacji; lokalne dane trafiają wtedy do iCloud.
+- Nie wchodzi: reakcja na zmianę lub wylogowanie konta w trakcie sesji (`CKAccountChanged`); odświeżanie ekranów po zmianach z innego urządzenia (krok iC3); czekanie na synchronizację na ekranie startowym (krok iC4).
+
+**Pliki do utworzenia / zmiany**
+- `Core/Persistence/PersistenceController.swift` – `loadStores(isCloudSyncEnabled:)`, `resetStores(isCloudSyncEnabled:)`; magazyn w pamięci nigdy nie jest synchronizowany.
+- `Core/Services/StartupService.swift` – `loadData(isCloudSyncEnabled:)`, `resetData(isCloudSyncEnabled:)`.
+- `Screens/Root/RootViewModel.swift` – najpierw konto, potem dane; to samo przy „Zacznij od nowa”.
+- `MyApp.swift` – kontroler bez decyzji o synchronizacji w `init`.
+- `MyListTests/PersistenceControllerTests.swift`, `MyListTests/StartupServiceImpTests.swift`, `MyListTests/RootViewModelTests.swift` – testy.
+
+**Oczekiwane zachowanie**
+- Z kontem iCloud: dane synchronizują się jak w kroku iC1.
+- Bez konta: alert iCloud, a po „Kontynuuj bez synchronizacji” dane zostają tylko na urządzeniu; w logach `store loaded (no sync)`.
+- Po zalogowaniu do iCloud i ponownym uruchomieniu aplikacji lokalne dane pojawiają się na drugim telefonie.
+
+**Testy**
+- `PersistenceController`: opcje CloudKit tylko przy włączonej synchronizacji i magazynie na dysku; magazyn w pamięci po załadowaniu z synchronizacją nie ma opcji CloudKit.
+- `StartupServiceImp`: decyzja o synchronizacji przekazywana do ładowania i odsuwania magazynu.
+- `RootViewModel`: dostępne konto → ładowanie z synchronizacją; brak konta lub błąd sprawdzenia → bez synchronizacji; „Zacznij od nowa” z decyzją zależną od konta.
+
+**Kryteria „gotowe”**
+- [x] Projekt się buduje bez ostrzeżeń
+- [x] Testy przechodzą
+- [x] Bez konta iCloud aplikacja działa lokalnie (logi `no sync`)
+- [ ] Synchronizacja między telefonami działa jak po kroku iC1
+
 ## Architektura i technologie
 
 Decyzja: SwiftUI + Core Data z NSPersistentCloudKitContainer, z bazą prywatną i współdzieloną CloudKit. Bez własnego serwera; miejsce na dane każdy opłaca w swoim iCloud.

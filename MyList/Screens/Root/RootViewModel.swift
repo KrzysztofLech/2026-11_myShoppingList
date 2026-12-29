@@ -40,16 +40,18 @@ final class RootViewModel {
 		self.minimumSplashDuration = minimumSplashDuration
 	}
 
-	/// Ładuje dane i równolegle sprawdza konto iCloud, pokazując ekran startowy co najmniej `minimumSplashDuration`.
+	/// Sprawdza konto iCloud, a potem ładuje dane, pokazując ekran startowy co najmniej `minimumSplashDuration`.
+	/// Dane są synchronizowane z iCloud tylko przy dostępnym koncie; opcje synchronizacji trzeba ustawić przed
+	/// załadowaniem magazynu, dlatego konto jest sprawdzane najpierw, a zalogowanie w trakcie sesji włącza
+	/// synchronizację dopiero przy następnym uruchomieniu.
 	/// Przy błędzie ładowania danych pokazuje alert danych i zostaje na ekranie startowym (alert iCloud nie ma
 	/// wtedy sensu). Gdy dane są załadowane: przy dostępnym koncie przechodzi do list, w przeciwnym razie
 	/// pokazuje alert iCloud.
 	func start() async {
 		let clock = ContinuousClock()
 		let deadline = clock.now + minimumSplashDuration
-		async let isDataLoaded = loadData()
-		async let isICloudAccountAvailable = checkICloudAccount()
-		let (dataLoaded, iCloudAccountAvailable) = await (isDataLoaded, isICloudAccountAvailable)
+		let iCloudAccountAvailable = await checkICloudAccount()
+		let dataLoaded = await loadData(isCloudSyncEnabled: iCloudAccountAvailable)
 
 		try? await Task.sleep(until: deadline, clock: clock)
 
@@ -81,20 +83,21 @@ final class RootViewModel {
 		isDataLoadAlertPresented = true
 	}
 
-	/// Użytkownik potwierdza rozpoczęcie od nowa: magazyn zostaje odsunięty, a aplikacja startuje z pustym.
-	/// Przy błędzie wraca alert błędu ładowania danych.
+	/// Użytkownik potwierdza rozpoczęcie od nowa: magazyn zostaje odsunięty, a aplikacja startuje z pustym,
+	/// synchronizowanym z iCloud przy dostępnym koncie. Przy błędzie wraca alert błędu ładowania danych.
 	func confirmStartOver() async {
 		isResetDataAlertPresented = false
+		let iCloudAccountAvailable = await checkICloudAccount()
 
 		do {
-			try await startupService.resetData()
+			try await startupService.resetData(isCloudSyncEnabled: iCloudAccountAvailable)
 		} catch {
 			AppLogger.error("Starting over failed: \(error)")
 			isDataLoadAlertPresented = true
 			return
 		}
 
-		showNextScreen(isICloudAccountAvailable: await checkICloudAccount())
+		showNextScreen(isICloudAccountAvailable: iCloudAccountAvailable)
 	}
 
 	// MARK: - iCloud
@@ -138,10 +141,10 @@ final class RootViewModel {
 		route = .lists
 	}
 
-	/// Ładuje dane; zwraca `false` przy błędzie.
-	private func loadData() async -> Bool {
+	/// Ładuje dane, z synchronizacją iCloud albo bez; zwraca `false` przy błędzie.
+	private func loadData(isCloudSyncEnabled: Bool) async -> Bool {
 		do {
-			try await startupService.loadData()
+			try await startupService.loadData(isCloudSyncEnabled: isCloudSyncEnabled)
 			AppLogger.success("Data loaded")
 			return true
 		} catch {

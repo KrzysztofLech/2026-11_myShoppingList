@@ -153,6 +153,40 @@ struct PersistenceControllerTests {
 		#expect(count == 1)
 	}
 
+	// MARK: - Synchronizacja iCloud
+
+	// Magazyn na dysku nie jest tu ładowany z synchronizacją, żeby testy nie wysyłały danych do iCloud.
+
+	@Test func storeOnDiskWithSyncUsesAppCloudKitContainer() {
+		let storeURL = FileManager.default.temporaryDirectory.appending(path: "MyList.sqlite")
+
+		let options = PersistenceController.cloudKitOptions(isCloudSyncEnabled: true, storeURL: storeURL)
+
+		#expect(options?.containerIdentifier == CloudKitConfiguration.containerIdentifier)
+	}
+
+	@Test func storeOnDiskWithoutSyncHasNoCloudKitOptions() {
+		let storeURL = FileManager.default.temporaryDirectory.appending(path: "MyList.sqlite")
+
+		let options = PersistenceController.cloudKitOptions(isCloudSyncEnabled: false, storeURL: storeURL)
+
+		#expect(options == nil)
+	}
+
+	@Test func controllerIsNotSyncedBeforeLoading() {
+		let persistence = PersistenceController(storeURL: nil)
+
+		#expect(persistence.cloudKitContainerIdentifier == nil)
+	}
+
+	@Test func inMemoryStoreLoadedWithSyncIsNotSynced() throws {
+		let persistence = PersistenceController(inMemory: true)
+
+		try persistence.loadStores(isCloudSyncEnabled: true)
+
+		#expect(persistence.cloudKitContainerIdentifier == nil)
+	}
+
 	// MARK: - Pomocnicze
 
 	/// Nowy, pusty folder tymczasowy na plik magazynu.

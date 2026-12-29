@@ -10,12 +10,14 @@ nonisolated protocol StartupService: Sendable {
 	/// Rzuca `StartupServiceError`, gdy nie da się pobrać statusu konta.
 	func isICloudAccountAvailable() async throws -> Bool
 
-	/// Ładuje magazyn danych z listami. Rzuca `StartupServiceError.dataLoadFailed`, gdy się nie uda.
-	func loadData() async throws
+	/// Ładuje magazyn danych z listami, synchronizowany z iCloud, gdy `isCloudSyncEnabled` jest `true`.
+	/// Rzuca `StartupServiceError.dataLoadFailed`, gdy się nie uda.
+	func loadData(isCloudSyncEnabled: Bool) async throws
 
-	/// Odsuwa magazyn danych, którego nie da się załadować, i zaczyna z nowym, pustym magazynem.
+	/// Odsuwa magazyn danych, którego nie da się załadować, i zaczyna z nowym, pustym magazynem,
+	/// synchronizowanym z iCloud, gdy `isCloudSyncEnabled` jest `true`.
 	/// Rzuca `StartupServiceError.dataResetFailed`, gdy się nie uda.
-	func resetData() async throws
+	func resetData(isCloudSyncEnabled: Bool) async throws
 
 }
 
@@ -24,11 +26,13 @@ nonisolated protocol StartupService: Sendable {
 /// Przygotowanie startu: ładuje magazyn danych i sprawdza status konta iCloud przez CloudKit.
 nonisolated struct StartupServiceImp: StartupService {
 
-	/// Ładuje magazyn danych; wstrzykiwany, żeby w testach i podglądach dało się wymusić błąd.
-	private let loadStores: @Sendable () throws -> Void
+	/// Ładuje magazyn danych (parametr: czy synchronizować z iCloud); wstrzykiwany, żeby w testach i podglądach
+	/// dało się wymusić błąd.
+	private let loadStores: @Sendable (Bool) throws -> Void
 
-	/// Odsuwa magazyn danych i ładuje nowy, pusty; wstrzykiwany jak `loadStores`.
-	private let resetStores: @Sendable () throws -> Void
+	/// Odsuwa magazyn danych i ładuje nowy, pusty (parametr: czy synchronizować z iCloud); wstrzykiwany jak
+	/// `loadStores`.
+	private let resetStores: @Sendable (Bool) throws -> Void
 
 	/// Pobiera status konta iCloud; wstrzykiwany, żeby w testach i podglądach nie odpytywać CloudKit.
 	private let accountStatus: @Sendable () async throws -> CKAccountStatus
@@ -39,16 +43,16 @@ nonisolated struct StartupServiceImp: StartupService {
 		accountStatus: @escaping @Sendable () async throws -> CKAccountStatus = StartupServiceImp.containerAccountStatus
 	) {
 		self.init(
-			loadStores: { try persistence.loadStores() },
-			resetStores: { try persistence.resetStores() },
+			loadStores: { try persistence.loadStores(isCloudSyncEnabled: $0) },
+			resetStores: { try persistence.resetStores(isCloudSyncEnabled: $0) },
 			accountStatus: accountStatus
 		)
 	}
 
 	/// Start z podanymi funkcjami ładowania i odsuwania magazynu – do testów i podglądów.
 	init(
-		loadStores: @escaping @Sendable () throws -> Void,
-		resetStores: @escaping @Sendable () throws -> Void = {},
+		loadStores: @escaping @Sendable (Bool) throws -> Void,
+		resetStores: @escaping @Sendable (Bool) throws -> Void = { _ in },
 		accountStatus: @escaping @Sendable () async throws -> CKAccountStatus = StartupServiceImp.containerAccountStatus
 	) {
 		self.loadStores = loadStores
@@ -58,20 +62,20 @@ nonisolated struct StartupServiceImp: StartupService {
 
 	/// `@concurrent`, bo `loadStores` działa synchronicznie i nie może blokować wątku głównego.
 	@concurrent
-	func loadData() async throws {
+	func loadData(isCloudSyncEnabled: Bool) async throws {
 		do {
-			try loadStores()
+			try loadStores(isCloudSyncEnabled)
 		} catch {
 			AppLogger.error("Loading data failed: \(error)")
 			throw StartupServiceError.dataLoadFailed(error)
 		}
 	}
 
-	/// `@concurrent` z tego samego powodu co `loadData()`.
+	/// `@concurrent` z tego samego powodu co `loadData(isCloudSyncEnabled:)`.
 	@concurrent
-	func resetData() async throws {
+	func resetData(isCloudSyncEnabled: Bool) async throws {
 		do {
-			try resetStores()
+			try resetStores(isCloudSyncEnabled)
 		} catch {
 			AppLogger.error("Starting over with empty data failed: \(error)")
 			throw StartupServiceError.dataResetFailed(error)
@@ -98,9 +102,9 @@ nonisolated struct StartupServiceImp: StartupService {
 		}
 	}
 
-	/// Status konta iCloud z domyślnego kontenera CloudKit aplikacji.
+	/// Status konta iCloud z kontenera CloudKit aplikacji.
 	private static func containerAccountStatus() async throws -> CKAccountStatus {
-		try await CKContainer.default().accountStatus()
+		try await CKContainer(identifier: CloudKitConfiguration.containerIdentifier).accountStatus()
 	}
 
 }
