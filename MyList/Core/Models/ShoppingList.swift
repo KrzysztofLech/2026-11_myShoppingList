@@ -6,6 +6,8 @@ nonisolated struct ShoppingList: Identifiable, Hashable, Sendable {
 
 	let id: UUID
 	var name: String
+	var note: String?				// Notatka do listy.
+	var icon: String?				// Ikona listy.
 
 	let createdAt: Date				// Data utworzenia; przy równym `sortOrder` decyduje o kolejności.
 	var sortOrder: Double			// Kolejność ręczna list głównych albo sublist w ramach listy głównej.
@@ -16,6 +18,8 @@ nonisolated struct ShoppingList: Identifiable, Hashable, Sendable {
 	init(
 		id: UUID = UUID(),
 		name: String,
+		note: String? = nil,
+		icon: String? = nil,
 		createdAt: Date,
 		sortOrder: Double = 0,
 		items: [ShoppingItem] = [],
@@ -23,6 +27,8 @@ nonisolated struct ShoppingList: Identifiable, Hashable, Sendable {
 	) {
 		self.id = id
 		self.name = name
+		self.note = note
+		self.icon = icon
 		self.createdAt = createdAt
 		self.sortOrder = sortOrder
 		self.items = items
