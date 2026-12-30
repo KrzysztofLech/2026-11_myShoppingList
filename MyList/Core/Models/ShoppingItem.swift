@@ -6,6 +6,9 @@ nonisolated struct ShoppingItem: Identifiable, Hashable, Sendable {
 
 	let id: UUID
 	var name: String
+	var note: String?			// Notatka do pozycji.
+	var number: Double?			// Ilość.
+	var isImportant: Bool		// Pozycja oznaczona jako ważna.
 	var sortOrder: Double
 
 	let createdAt: Date
@@ -19,6 +22,9 @@ nonisolated struct ShoppingItem: Identifiable, Hashable, Sendable {
 	init(
 		id: UUID = UUID(),
 		name: String,
+		note: String? = nil,
+		number: Double? = nil,
+		isImportant: Bool = false,
 		sortOrder: Double = 0,
 		createdAt: Date,
 		updatedAt: Date,
@@ -29,6 +35,9 @@ nonisolated struct ShoppingItem: Identifiable, Hashable, Sendable {
 	) {
 		self.id = id
 		self.name = name
+		self.note = note
+		self.number = number
+		self.isImportant = isImportant
 		self.isChecked = isChecked
 		self.sortOrder = sortOrder
 		self.createdAt = createdAt
