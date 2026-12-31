@@ -11,13 +11,13 @@ struct ListsView: View {
 	}
 
 	var body: some View {
-		NavigationStack {
+		NavigationStack(path: $viewModel.navigationPath) {
 			List {
 				Section {
 					ForEach(viewModel.lists) { list in
 						listRow(list)
 					}
-					// Listę można chwycić i przeciągnąć w inne miejsce – gdy jest więcej niż jedna.
+					// Przesuwanie listy w inne miejsce - gdy jest więcej niż jedna
 					.reorderable(isEnabled: viewModel.canReorderLists)
 				}
 			}
@@ -27,6 +27,7 @@ struct ListsView: View {
 			// Śliwkowa poświata zamiast systemowej szarości – białe wiersze odcinają się od tła.
 			.scrollContentBackground(.hidden)
 			.background { GlowBackground() }
+
 			// Systemowy wskaźnik pobierania, dopóki pierwsze listy nie przyjdą z serwisu; przy ponownym
 			// pobieraniu (np. po powrocie z detali) widoczne listy zostają bez wskaźnika.
 			.overlay {
@@ -34,11 +35,13 @@ struct ListsView: View {
 					ProgressView()
 				}
 			}
+
 			// Przycisk poza listą, przypięty do dołu ekranu – widoczny niezależnie od przewinięcia.
 			.safeAreaInset(edge: .bottom) {
 				addListButton
 			}
 			.ignoresSafeArea(.keyboard, edges: .bottom)
+
 			.navigationTitle(.listsTitle)
 			// Nawigacja po identyfikatorze listy – ekran detali sam pobiera jej aktualne dane z serwisu.
 			.navigationDestination(for: ShoppingList.ID.self) { listID in
@@ -47,6 +50,7 @@ struct ListsView: View {
 			.task {
 				await viewModel.loadLists()
 			}
+
 			// Zmiany z iCloud odświeżają listy na bieżąco.
 			.task {
 				await viewModel.observeRemoteChanges()
@@ -119,9 +123,30 @@ struct ListsView: View {
 				deleteListButton(list)
 				renameListButton(list)
 			}
+			.contextMenu {
+				listContextMenuContent(list)
+			}
 			// Przycisk przesunięcia chowa się po dotknięciu, więc wiersz czekający na potwierdzenie
 			// usunięcia jest wyróżniony, dopóki alert jest widoczny.
 			.listRowBackground(viewModel.listPendingDeletion?.id == list.id ? Color.red.opacity(0.2) : nil)
+	}
+
+	// MARK: - Menu kontekstowe wiersza listy
+
+	@ViewBuilder
+	private func listContextMenuContent(_ list: ShoppingList) -> some View {
+		Button(.listsOpen, systemImage: "arrow.right.circle") {
+			viewModel.openListTapped(list)
+		}
+
+		renameListButton(list)
+
+		Divider()
+
+		// W menu z rolą `.destructive` – usunięcie i tak czeka na potwierdzenie w alercie.
+		Button(.listsDelete, systemImage: "trash", role: .destructive) {
+			viewModel.deleteListTapped(list)
+		}
 	}
 
 	// MARK: - Przycisk zmiany nazwy listy

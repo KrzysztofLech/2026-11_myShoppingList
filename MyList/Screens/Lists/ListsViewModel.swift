@@ -38,6 +38,9 @@ final class ListsViewModel {
 	/// Lista, której nazwa jest zmieniana.
 	private(set) var listPendingRename: ShoppingList?
 
+	/// Ścieżka nawigacji ekranu: identyfikatory list, których detale są otwarte.
+	var navigationPath: [ShoppingList.ID] = []
+
 	private let listsDataService: any ListsDataService
 
 	init(listsDataService: any ListsDataService) {
@@ -195,6 +198,11 @@ final class ListsViewModel {
 	}
 
 	// MARK: - Detale listy
+
+	/// Użytkownik wybrał 'Otwórz' w menu kontekstowym wiersza listy: przechodzi do detali tej listy.
+	func openListTapped(_ list: ShoppingList) {
+		navigationPath.append(list.id)
+	}
 
 	/// Tworzy ViewModel ekranu detali dla wybranej listy; przekazywany jest tylko jej identyfikator,
 	/// a dane listy ekran detali pobiera sam z serwisu.

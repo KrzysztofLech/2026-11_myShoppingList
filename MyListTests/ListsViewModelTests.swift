@@ -532,4 +532,13 @@ struct ListsViewModelTests {
 		#expect(detailViewModel.list == nil)
 	}
 
+	@Test func openListTappedNavigatesToListDetail() {
+		let viewModel = ListsViewModel(listsDataService: ListsDataServiceStub(lists: ShoppingList.samples))
+		let list = ShoppingList.samples[1]
+
+		viewModel.openListTapped(list)
+
+		#expect(viewModel.navigationPath == [list.id])
+	}
+
 }
